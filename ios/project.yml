@@ -1,0 +1,103 @@
+name: Cue
+
+options:
+  bundleIdPrefix: com.vikashvardhan
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: "8UNGW75363"
+    GENERATE_INFOPLIST_FILE: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CLANG_ENABLE_MODULES: YES
+
+packages:
+  MLXSwiftExamples:
+    url: https://github.com/ml-explore/mlx-swift-examples
+    from: "2.25.0"
+  SwiftTransformers:
+    url: https://github.com/huggingface/swift-transformers
+    from: "1.0.0"
+
+targets:
+  Cue:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: Cue
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vikashvardhan.cue
+        PRODUCT_NAME: Cue
+        INFOPLIST_FILE: Config/Cue-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Cue.entitlements
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    dependencies:
+      - target: CueKeyboard
+        embed: true
+      - target: CueShare
+        embed: true
+      # On-device language models. App target only: a keyboard extension is
+      # capped around 40 MB and cannot host multi-gigabyte weights.
+      - package: MLXSwiftExamples
+        product: MLXLLM
+      - package: MLXSwiftExamples
+        product: MLXLMCommon
+      - package: SwiftTransformers
+        product: Hub
+
+  CueKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: CueKeyboard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vikashvardhan.cue.keyboard
+        PRODUCT_NAME: CueKeyboard
+        INFOPLIST_FILE: Config/Keyboard-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Cue.entitlements
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - sdk: WebKit.framework
+      - sdk: Speech.framework
+
+  CueShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: CueShare
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vikashvardhan.cue.share
+        PRODUCT_NAME: CueShare
+        INFOPLIST_FILE: Config/Share-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Cue.entitlements
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - sdk: Vision.framework
+
+schemes:
+  Cue:
+    build:
+      targets:
+        Cue: all
+    run:
+      config: Debug
+    test:
+      config: Debug

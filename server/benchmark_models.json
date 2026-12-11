@@ -1,0 +1,6 @@
+{
+  "configured": "none",
+  "models": [],
+  "fastest": "heuristic (local, no network)",
+  "note": "No LLM configured \u2014 drafting runs instantly on-device heuristic."
+}
