@@ -93,15 +93,10 @@ struct KeyboardRootView: View {
     }
 
     // MARK: - Bottom row — matches Apple exactly:
-    // 123 • voice/AI • mic • space • @ • . • return
+    // AI/voice (replaces globe) • mic • space • @ • . • return
 
     private func bottomRow(width: CGFloat) -> some View {
         HStack(spacing: keySpacing) {
-            SpecialKey(symbol: model.showingNumbers ? "abc" : "textformat.123") {
-                model.showingNumbers.toggle()
-            }
-            .frame(width: 46)
-
             VoiceKey(model: model)
                 .frame(width: 46)
 
@@ -207,6 +202,19 @@ private struct ToneTabs: View {
                     )
                 }
                 .buttonStyle(.plain)
+            }
+
+            // 123 toggle — keeps number/symbol access without cluttering Apple's row.
+            SpecialKey(symbol: model.showingNumbers ? "abc" : "textformat.123") {
+                model.showingNumbers.toggle()
+            }
+            .frame(width: 44)
+
+            if let capture = model.capture, capture.isFresh {
+                Text(capture.redactions.isEmpty ? "Screen read" : "\(capture.redactions.count) hidden")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .padding(.trailing, 6)
             }
         }
         .padding(.horizontal, 8)
