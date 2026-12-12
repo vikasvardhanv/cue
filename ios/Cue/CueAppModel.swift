@@ -73,6 +73,12 @@ final class CueAppModel: ObservableObject {
 
     @Published private(set) var message: String?
 
+    /// What the server remembers about the user and the people they talk to.
+    @Published private(set) var facts: [MemoryHit] = []
+    @Published private(set) var memoryNote: String?
+    @Published private(set) var connectNote: String?
+    @Published private(set) var connectedApps: Set<String> = []
+
     /// Deliberately a made-up thread, not the user's. It exercises the same
     /// `/draft` call the keyboard makes so "did I set this up right?" has an
     /// answer before the user is typing to a real person.
@@ -110,6 +116,7 @@ final class CueAppModel: ObservableObject {
     func refreshOnForeground() {
         capture = store.loadCapture()
         localModels.refreshStates()
+        Task { await refreshConnections() }
         if engine == .server, proactiveEnabled, case .online = connection {
             Task { await loadSuggestions() }
         }
@@ -239,6 +246,69 @@ final class CueAppModel: ObservableObject {
         } catch {
             capabilities = nil
             connection = .offline(Self.readable(error))
+        }
+    }
+
+    // MARK: - Memory and connections
+
+    func loadMemory() async {
+        do {
+            facts = try await client.memory(userID: store.userID).facts
+            memoryNote = nil
+        } catch {
+            facts = []
+            memoryNote = Self.readable(error)
+        }
+    }
+
+    func remember(_ text: String) async {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        do {
+            facts = try await client.addMemory(MemoryAddRequest(userID: store.userID, text: text)).facts
+            memoryNote = nil
+        } catch {
+            memoryNote = Self.readable(error)
+        }
+    }
+
+    /// Returns the sign-in page for one app, or sets `connectNote` to the reason
+    /// there is none.
+    func connectURL(for toolkit: String) async -> URL? {
+        persist()
+        do {
+            let response = try await client.connect(userID: store.userID, toolkit: toolkit)
+            connectNote = response.error.isEmpty ? nil : response.error
+            return response.url.flatMap(URL.init(string:))
+        } catch {
+            connectNote = Self.readable(error)
+            return nil
+        }
+    }
+
+    /// Reads which apps finished signing in. Runs on foreground and while the
+    /// user waits for a sign-in page to finish.
+    func refreshConnections() async {
+        do {
+            let response = try await client.connections(userID: store.userID)
+            if response.error.isEmpty {
+                connectedApps = Set(response.connected)
+                connectNote = nil
+            } else {
+                connectNote = response.error
+            }
+        } catch {
+            connectNote = Self.readable(error)
+        }
+    }
+
+    /// Polls after the sign-in page opens, until the app shows as connected or
+    /// about a minute passes.
+    func waitForConnection(_ toolkit: String) async {
+        for _ in 0..<12 {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            await refreshConnections()
+            if connectedApps.contains(toolkit) { return }
         }
     }
 

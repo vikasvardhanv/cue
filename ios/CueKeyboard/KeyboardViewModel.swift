@@ -60,6 +60,8 @@ final class KeyboardViewModel: ObservableObject {
     @Published private(set) var agentBusy = false
     /// The app the server recognised from the last capture, shown in the bar.
     @Published private(set) var detectedApp: String?
+    /// One line about the current screen, shown in the top bar.
+    @Published private(set) var insight: String?
 
     @Published var shiftActive = false
     @Published var showingNumbers = false
@@ -73,6 +75,7 @@ final class KeyboardViewModel: ObservableObject {
     /// Trait of the focused field ("email", "url", "search", "send"). The only
     /// thing iOS lets a keyboard know about where it is typing.
     var fieldHint: (() -> String?)?
+    var returnKeyLabel: (() -> String)?
     var nextKeyboard: (() -> Void)?
     var needsInputModeSwitch: (() -> Bool)?
 
@@ -112,7 +115,10 @@ final class KeyboardViewModel: ObservableObject {
     func refresh() {
         style = store.style
         let latest = store.freshCapture()
-        self.capture = latest
+        // A capture used on an earlier screen says nothing about this one.
+        self.capture = latest?.createdAt.timeIntervalSince1970 == store.spentCaptureAt ? nil : latest
+
+        loadReminder()
 
         guard usableCaptureText != nil else {
             if phase != .loading {
@@ -125,6 +131,44 @@ final class KeyboardViewModel: ObservableObject {
             phase = .ready
         }
         requestDrafts()
+    }
+
+    /// Asks the server what the user should know right now (a meeting that
+    /// starts soon, an email waiting on them) and shows it in the top bar. Runs
+    /// on every keyboard open, in any app. A capture's own insight wins.
+    private func loadReminder() {
+        guard store.proactiveEnabled, store.baseURL != nil,
+              store.engine == .server || !store.apiKey.isEmpty else { return }
+        var request = ProactiveRequest()
+        request.userID = store.userID
+        request.appHint = store.appHint.isEmpty ? nil : store.appHint
+        request.limit = 1
+        Task { [weak self] in
+            guard let self,
+                  let tip = try? await self.client.proactive(request).suggestions.first,
+                  self.insight == nil else { return }
+            self.insight = tip.subtitle.isEmpty ? tip.title : "\(tip.title): \(tip.subtitle)"
+        }
+    }
+
+    /// Called when the keyboard closes. The user may be going to another chat,
+    /// so everything read from this screen is dropped. The next screen needs
+    /// its own Back Tap.
+    /// Called when the keyboard appears, with what iOS says about Full Access.
+    func reportFullAccess(_ granted: Bool) {
+        store.keyboardFullAccess = granted
+    }
+
+    func keyboardClosed() {
+        draftTask?.cancel()
+        if let capture { store.spentCaptureAt = capture.createdAt.timeIntervalSince1970 }
+        capture = nil
+        variants = []
+        insight = nil
+        pendingAction = nil
+        detectedApp = nil
+        insertedText = ""
+        phase = .idle
     }
 
     /// The capture changed under us — a Back Tap happened while the keyboard was
@@ -252,8 +296,23 @@ final class KeyboardViewModel: ObservableObject {
         suggestedAction = response.suggestedAction
         understanding = response.understanding
         detectedApp = response.understanding.app
+        insight = Self.insight(from: response)
         phase = variants.isEmpty ? .failed("The server returned no drafts.") : .ready
         autoInsertBest()
+    }
+
+    /// The server's own suggestion when it has one, else what the screen is
+    /// asking, with the time it mentions.
+    private static func insight(from response: DraftResponse) -> String? {
+        if let tip = response.proactive.first {
+            return tip.subtitle.isEmpty ? tip.title : "\(tip.title): \(tip.subtitle)"
+        }
+        let u = response.understanding
+        let last = u.lastMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !last.isEmpty else { return nil }
+        var line = (u.sender.map { "\($0): " } ?? "") + last
+        if let time = u.detectedTime, !time.isEmpty { line += " (\(time))" }
+        return line
     }
 
     /// Writes the best variant straight into the text field so the user never has
@@ -332,70 +391,120 @@ final class KeyboardViewModel: ObservableObject {
     }
 
     /// The transcript is used only at the end of a session; interim results
-    /// would type and retype the same sentence. From the mic key it is inserted
-    /// as text. From the Speak key it is an instruction for the agent.
+    /// would run the agent on half a sentence.
     func commitTranscript() {
         let text = liveTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         liveTranscript = ""
         guard !text.isEmpty else { return }
 
-        if agentMode {
-            agentMode = false
-            runAgent(text)
-            return
-        }
-
-        insertText?(text.hasSuffix(".") || text.hasSuffix("?") || text.hasSuffix("!") ? text : text + " ")
+        // Speak is the only way to dictate, so a transcript is always an
+        // instruction. It is never typed into the field.
+        agentMode = false
+        runAgent(text)
     }
 
     // MARK: - Agent
 
-    /// Sends a spoken instruction to the agent with whatever the keyboard can
-    /// see. Text comes back into the field; anything that would change something
-    /// outside the keyboard comes back as an action the user must confirm.
-    func runAgent(_ instruction: String) {
-        // A local-only engine never calls the server. The best it can do is the
-        // reply the Cue app drafted on device at capture time.
-        guard store.engine == .server else {
-            if usableCaptureText != nil {
-                requestDrafts()
-            } else {
-                showBanner("Tool actions need the Cue server. Switch Engine to Server in Cue.")
-            }
-            return
-        }
+    /// Words that mean the request needs a calendar, a mailbox, memory or an
+    /// action in another service. The phone's model can only write.
+    private static let toolWords = [
+        "calendar", "schedule", "meeting", "email", "inbox", "mail", "send ",
+        "remind", "remember", "book ", "invite", "what did", "when is", "am i free",
+    ]
 
+    /// Routes a spoken instruction to the model that can do it:
+    /// 1. The Cue server, when the user picked it or saved an access key. It
+    ///    has memory of people, lookups and actions.
+    /// 2. The phone's own model for plain writing, when there is no server or
+    ///    the server fails. Nothing leaves the phone on this path.
+    /// Text comes back into the field. A change outside the keyboard comes
+    /// back as an action the user must confirm.
+    func runAgent(_ instruction: String) {
+        let lowered = instruction.lowercased()
+        let needsTools = Self.toolWords.contains { lowered.contains($0) }
+        let serverChosen = store.engine == .server
+        let serverReady = store.baseURL != nil && (serverChosen || !store.apiKey.isEmpty)
+        let screen = usableCaptureText
+        let typed = documentContext?()
+
+        agentBusy = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.agentBusy = false }
+
+            func writeOnPhone() async -> Bool {
+                await self.writeOnPhone(instruction, screen: screen, typed: typed)
+            }
+
+            // Memory of people lives on the server, so it goes first when it
+            // is set up. Without it, plain writing stays on the phone.
+            let phoneFirst = !serverReady && !needsTools
+            if phoneFirst, await writeOnPhone() { return }
+
+            var failure: String?
+            if serverReady {
+                do {
+                    try await self.askServer(instruction, screen: screen, typed: typed)
+                    return
+                } catch {
+                    failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                }
+            }
+
+            if !phoneFirst, !needsTools, await writeOnPhone() { return }
+
+            if let failure {
+                self.showBanner(failure)
+            } else if needsTools {
+                self.showBanner("That needs the Cue server. Add its access key in the Cue app.")
+            } else {
+                self.showBanner("No model on this iPhone. Add the Cue server access key in the Cue app.")
+            }
+        }
+    }
+
+    private func writeOnPhone(_ instruction: String, screen: String?, typed: String?) async -> Bool {
+        let search = fieldHint?() == "search"
+        guard let text = await OnDeviceDrafter.follow(
+            instruction: instruction, screenText: screen, typed: typed, searchField: search
+        ) else {
+            return false
+        }
+        place(text)
+        return true
+    }
+
+    /// Puts the agent's text in the field. In a search box the text is the
+    /// query, so the search is also run: the user asked for results, not for
+    /// words to look at.
+    private func place(_ text: String) {
+        let search = fieldHint?() == "search"
+        insertText?(search ? text.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" : text)
+        insertedText = text
+    }
+
+    private func askServer(_ instruction: String, screen: String?, typed: String?) async throws {
         var request = AgentRequest(instruction: instruction)
         request.userID = store.userID
         request.userName = store.userName
         request.style = store.resolvedStyle(for: capture?.text, fallback: store.style)
         request.appHint = capture?.appHint ?? (store.appHint.isEmpty ? nil : store.appHint)
         request.fieldHint = fieldHint?()
-        request.screenText = usableCaptureText
-        request.threadContext = documentContext?()
+        request.screenText = screen
+        request.threadContext = typed
         request.locale = Locale.current.identifier
         request.clientTime = Date()
 
-        agentBusy = true
-        Task { [weak self] in
-            guard let self else { return }
-            defer { self.agentBusy = false }
-            do {
-                let response = try await client.agent(request)
-                self.detectedApp = response.app
-                if !response.text.isEmpty {
-                    self.insertText?(response.text)
-                    self.insertedText = response.text
-                }
-                if response.pendingAction.isActionable {
-                    self.pendingAction = response.pendingAction
-                }
-                if !response.say.isEmpty {
-                    self.showBanner(response.say)
-                }
-            } catch {
-                self.showBanner((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-            }
+        let response = try await client.agent(request)
+        detectedApp = response.app
+        if !response.text.isEmpty {
+            place(response.text)
+        }
+        if response.pendingAction.isActionable {
+            pendingAction = response.pendingAction
+        }
+        if !response.say.isEmpty {
+            insight = response.say
         }
     }
 
@@ -472,11 +581,24 @@ final class KeyboardViewModel: ObservableObject {
 
     func typed(_ text: String) {
         insertText?(shiftActive ? text.uppercased() : text)
-        if shiftActive { shiftActive = false }
+        autoShift()
     }
 
     func backspace() {
         deleteBackward?()
+        autoShift()
+    }
+
+    /// Shift turns itself on at the start of a field and after a sentence, as
+    /// on the system keyboard. Not in email, URL or search fields.
+    func autoShift() {
+        if let hint = fieldHint?(), hint != "send" {
+            shiftActive = false
+            return
+        }
+        let before = documentContext?() ?? ""
+        shiftActive = before.isEmpty || before.hasSuffix("\n")
+            || [". ", "? ", "! "].contains(where: before.hasSuffix)
     }
 
     func toggleShift() {

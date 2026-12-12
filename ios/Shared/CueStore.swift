@@ -103,6 +103,8 @@ final class CueStore {
     private enum Key {
         static let serverURL = "cue.serverURL"
         static let style = "cue.style"
+        static let fullAccess = "cue.keyboard.fullAccess"
+        static let fullAccessSeen = "cue.keyboard.fullAccessSeen"
         static let apiKey = "cue.apiKey"
         static let userID = "cue.userID"
         static let appHint = "cue.appHint"
@@ -121,8 +123,11 @@ final class CueStore {
     #if targetEnvironment(simulator)
     static let defaultServerURL = "http://localhost:8000"
     #else
-    static let defaultServerURL = "http://Vikashs-MacBook-Air.local:8000"
+    static let defaultServerURL = "https://server-sage-rho-20.vercel.app"
     #endif
+
+    /// iCloud link to the published Cue screenshot shortcut. Nil until it is published.
+    static let screenshotShortcutURL: URL? = nil
 
     init() {
         if let shared = UserDefaults(suiteName: CueProtocol.appGroup) {
@@ -199,7 +204,13 @@ final class CueStore {
     }
 
     var userID: String {
-        get { defaults.string(forKey: Key.userID) ?? "demo" }
+        get {
+            // One id per install, so two phones never share accounts or memory.
+            if let id = defaults.string(forKey: Key.userID), !id.isEmpty, id != "demo" { return id }
+            let id = UUID().uuidString.lowercased()
+            defaults.set(id, forKey: Key.userID)
+            return id
+        }
         set { defaults.set(newValue, forKey: Key.userID) }
     }
 
@@ -211,6 +222,17 @@ final class CueStore {
         set {
             defaults.set(newValue, forKey: Key.appHint)
             CueNotifications.post(CueNotifications.settingsDidChange)
+        }
+    }
+
+    /// What the keyboard last reported about Allow Full Access. Nil until the
+    /// keyboard has been opened at least once. Only the keyboard can read this
+    /// flag, so the app shows what the keyboard saw.
+    var keyboardFullAccess: Bool? {
+        get { defaults.object(forKey: Key.fullAccess) as? Bool }
+        set {
+            defaults.set(newValue, forKey: Key.fullAccess)
+            defaults.set(Date().timeIntervalSince1970, forKey: Key.fullAccessSeen)
         }
     }
 
@@ -353,6 +375,13 @@ final class CueStore {
     func freshCapture(now: Date = Date()) -> ScreenCapture? {
         guard let capture = loadCapture() else { return nil }
         return now.timeIntervalSince(capture.createdAt) < 120 ? capture : nil
+    }
+
+    /// The capture the keyboard already used on an earlier screen. A capture
+    /// describes one screen, so it is not offered again after the keyboard closes.
+    var spentCaptureAt: Double {
+        get { defaults.double(forKey: "cue.capture.spentAt") }
+        set { defaults.set(newValue, forKey: "cue.capture.spentAt") }
     }
 
     func clearCapture() {

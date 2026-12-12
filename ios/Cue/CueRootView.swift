@@ -2,14 +2,11 @@
 //  CueRootView.swift
 //  Cue
 //
-//  The app is a setup guide, not a second product. It exists to answer three
-//  questions in order:
+//  Four tabs. Home: is the keyboard on, what is due, how to capture a screen.
+//  Connect: the apps Cue may read and act in. Memory: what it remembers.
+//  Settings: server, models, speech, tone.
 //
-//      1. Is the keyboard switched on?
-//      2. Can it reach a server?
-//      3. Does that server actually produce a usable reply?
-//
-//  Everything after that happens inside the keyboard, in the app the user was
+//  Replies themselves happen inside the keyboard, in the app the user was
 //  already in.
 //
 
@@ -24,33 +21,44 @@ struct CueRootView: View {
     @State private var showSetup = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    if let message = model.message {
-                        CueBanner(text: message)
-                    }
-                    KeyboardCard()
-                    SpeechCard()
-                    LocalModelsCard(localModels: model.localModels)
-                    ServerCard()
-                    StyleCard()
-                    ContactsToneCard()
-                    PreviewCard()
-                    CaptureCard()
-                    BackTapCard()
-                    footer
+        TabView {
+            page("Cue") {
+                header
+                if let message = model.message {
+                    CueBanner(text: message)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 24)
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
+                if model.keyboardStatus == .missing {
+                    CueStatusLine(symbol: "exclamationmark.triangle.fill", tint: .orange,
+                                  text: "Cue is not in your keyboard list yet. Add it from the Settings tab.")
+                }
+                TodayCard()
+                CaptureCard()
             }
-            .background(Color(.systemGroupedBackground))
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Cue")
-            .navigationBarTitleDisplayMode(.inline)
+            .tabItem { Label("Home", systemImage: "house") }
+
+            page("Connect") {
+                ConnectCard()
+            }
+            .tabItem { Label("Connect", systemImage: "link") }
+
+            page("Memory") {
+                MemoryCard()
+                ContactsToneCard()
+            }
+            .tabItem { Label("Memory", systemImage: "person.2") }
+
+            page("Settings") {
+                KeyboardCard()
+                ShortcutCard()
+                BackTapCard()
+                ServerCard()
+                LocalModelsCard(localModels: model.localModels)
+                SpeechCard()
+                StyleCard()
+                PreviewCard()
+                footer
+            }
+            .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .task {
             await model.start()
@@ -67,6 +75,25 @@ struct CueRootView: View {
         }
     }
 
+    /// One scrolling column of cards, the same on every tab.
+    private func page<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    content()
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 24)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Color(.systemGroupedBackground))
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Cue")
@@ -74,18 +101,14 @@ struct CueRootView: View {
             Text("Replies, without leaving the app you are in.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Text("Back Tap the screen, then type with the Cue keyboard. Three tones, one tap each. Nothing is archived: the last capture is overwritten every time and ignored after two minutes.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.top, 2)
         }
     }
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Cue stores nothing on a server it does not have to.")
+            Text("What leaves this phone")
                 .font(.caption.weight(.medium))
-            Text("Screenshots are read on this phone with Apple's Vision framework. Only the recognised text is sent, after card numbers, one-time codes, passwords and tokens are replaced with [card], [code], [password] and [token].")
+            Text("Screenshots are read on this phone with Apple's Vision framework. With a server set up, the recognised text is sent and stored there so Cue can remember people, after card numbers, one-time codes, passwords and tokens are replaced with [card], [code], [password] and [token].")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -96,6 +119,137 @@ struct CueRootView: View {
             .padding(.top, 4)
         }
         .padding(.top, 8)
+    }
+}
+
+// MARK: - Today
+
+/// What the server says is due soon: a meeting, an email waiting on the user.
+/// The keyboard shows the first of these in its top bar.
+struct TodayCard: View {
+    @EnvironmentObject private var model: CueAppModel
+
+    var body: some View {
+        CueCard("Coming up", subtitle: "The keyboard shows the first of these when it opens.") {
+            if model.suggestions.isEmpty {
+                Text("Nothing due. Connect a calendar or mailbox in the Connect tab to get reminders here.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(model.suggestions) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title).font(.subheadline.weight(.medium))
+                        if !item.subtitle.isEmpty {
+                            Text(item.subtitle).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            Button("Refresh") { Task { await model.loadSuggestions() } }
+                .font(.subheadline)
+        }
+    }
+}
+
+// MARK: - Connect
+
+/// Sign in to the apps Cue may read and act in. Sign-in happens in the browser;
+/// the phone never holds the account token.
+struct ConnectCard: View {
+    @EnvironmentObject private var model: CueAppModel
+    @Environment(\.openURL) private var openURL
+    @State private var busy: String?
+
+    private static let apps: [(name: String, toolkit: String, use: String)] = [
+        ("Gmail", "gmail", "Read recent mail, draft and send replies"),
+        ("Google Calendar", "googlecalendar", "Meeting reminders, check free time, create events"),
+        ("Outlook", "outlook", "Mail and calendar for Microsoft accounts"),
+        ("Slack", "slack", "Send a message to a person or channel"),
+        ("Notion", "notion", "Save notes, look up pages"),
+        ("Google Drive", "googledrive", "Find a file to share"),
+        ("Linear", "linear", "Create and look up issues"),
+        ("GitHub", "github", "Look up issues and pull requests"),
+    ]
+
+    var body: some View {
+        CueCard("Connect apps", subtitle: "Cue can read and act only in the apps you connect here. Anything that sends or changes something waits for your tap in the keyboard.") {
+            if let note = model.connectNote {
+                CueStatusLine(symbol: "exclamationmark.triangle.fill", tint: .orange, text: note)
+            }
+            ForEach(Self.apps, id: \.toolkit) { app in
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(app.name).font(.subheadline.weight(.medium))
+                        Text(app.use).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    if model.connectedApps.contains(app.toolkit) {
+                        Text("Connected")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.green)
+                    } else {
+                        Button(busy == app.toolkit ? "Waiting" : "Connect") {
+                            busy = app.toolkit
+                            Task {
+                                if let url = await model.connectURL(for: app.toolkit) {
+                                    openURL(url)
+                                    await model.waitForConnection(app.toolkit)
+                                }
+                                busy = nil
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(busy != nil)
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+            Text("Apps that are not in this list cannot be connected. Cue still reads them one screen at a time when you Back Tap.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .task { await model.refreshConnections() }
+    }
+}
+
+// MARK: - Memory
+
+/// What Cue remembers, shown so the user can check it. Facts come from
+/// "remember that ..." in the keyboard, from this field, and from the people
+/// seen in captured chats.
+struct MemoryCard: View {
+    @EnvironmentObject private var model: CueAppModel
+    @State private var draft = ""
+
+    var body: some View {
+        CueCard("What Cue remembers", subtitle: "Used when it writes for you. Say \"remember that...\" with Speak, or add a line here.") {
+            HStack(spacing: 8) {
+                TextField("Priya is my manager, keep it formal", text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                Button("Add") {
+                    let text = draft
+                    draft = ""
+                    Task { await model.remember(text) }
+                }
+                .buttonStyle(.bordered)
+                .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let note = model.memoryNote {
+                CueStatusLine(symbol: "exclamationmark.triangle.fill", tint: .orange, text: note)
+            } else if model.facts.isEmpty {
+                Text("Nothing saved yet.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(model.facts) { fact in
+                Text(fact.text)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Divider()
+            }
+        }
+        .task { await model.loadMemory() }
     }
 }
 

@@ -310,7 +310,9 @@ async def test_build_suggestions_passes_the_window_to_the_calendar():
     assert seen == {"hours": 6, "limit": 8}
 
 
-async def test_a_broken_integration_empties_no_more_than_itself():
+async def test_a_broken_integration_empties_no_more_than_itself(monkeypatch):
+    # Pin the clock: cards are ranked by age, and a real-date run drifts past NOW.
+    monkeypatch.setattr("app.services.proactive._now", lambda: NOW)
     class Broken(Integrations):
         name = "broken"
 

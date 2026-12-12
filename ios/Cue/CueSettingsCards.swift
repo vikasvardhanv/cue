@@ -20,6 +20,7 @@ struct KeyboardCard: View {
     var body: some View {
         CueCard("Keyboard", subtitle: "iOS only lets a keyboard be added from Settings. Cue cannot do this step for you.") {
             status
+            fullAccessStatus
             Button {
                 guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                 UIApplication.shared.open(url)
@@ -34,6 +35,23 @@ struct KeyboardCard: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The keyboard reports Full Access when it opens. Without it Cue cannot
+    /// reach the server, the microphone or the screenshot.
+    @ViewBuilder
+    private var fullAccessStatus: some View {
+        switch model.store.keyboardFullAccess {
+        case .some(true):
+            CueStatusLine(symbol: "checkmark.seal.fill", tint: .green,
+                          text: "Full Access is on.")
+        case .some(false):
+            CueStatusLine(symbol: "exclamationmark.triangle.fill", tint: .orange,
+                          text: "Full Access is off. Turn it on for Cue: Settings → General → Keyboard → Keyboards → Cue → Allow Full Access.")
+        case .none:
+            CueStatusLine(symbol: "questionmark.circle", tint: .secondary,
+                          text: "Full Access not checked yet. Switch to Cue in any text field once.")
         }
     }
 
@@ -512,12 +530,49 @@ private enum ContactBook {
     }
 }
 
+// MARK: - Screenshot shortcut
+
+/// One tap to add the shortcut that takes a screenshot and sends it to Cue.
+/// Shortcuts can only be added by an iCloud link, so the card shows the manual
+/// steps until `CueStore.screenshotShortcutURL` is set.
+struct ShortcutCard: View {
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        CueCard("Screenshot shortcut", subtitle: "Back Tap runs a shortcut that takes a screenshot and gives it to Cue. Cue cannot read the screen without it.") {
+            if let url = CueStore.screenshotShortcutURL {
+                Button {
+                    openURL(url)
+                } label: {
+                    Label("Add the Cue shortcut", systemImage: "plus.circle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                Text("Shortcuts opens. Tap Add Shortcut. Then Settings → Accessibility → Touch → Back Tap → Double Tap → Cue Screenshot.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Make it once in the Shortcuts app:")
+                    .font(.subheadline.weight(.medium))
+                Text("1. Tap + → Add Action → Take Screenshot.\n2. Add Action → Capture Screen with Cue (the Screenshot field takes the Screenshot from step 1).\n3. Name it Cue Screenshot.\n4. Settings → Accessibility → Touch → Back Tap → Double Tap → Cue Screenshot.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 // MARK: - Local MLX models
 
 struct LocalModelsCard: View {
 
     @EnvironmentObject private var model: CueAppModel
     @ObservedObject var localModels: LocalModelStore
+    /// The model the user tapped Download on. Nothing downloads until they confirm.
+    @State private var confirming: LocalModel?
 
     var body: some View {
         CueCard(
@@ -571,6 +626,18 @@ struct LocalModelsCard: View {
             Text("Downloaded MLX models run directly in the Cue app with zero outside connectivity. Inside the system keyboard extension, iOS caps memory at ~40 MB, so the keyboard uses Apple on-device drafting.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+        }
+        .alert(
+            "Download \(confirming?.name ?? "model")?",
+            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+            presenting: confirming
+        ) { item in
+            Button("Download \(item.sizeLabel)") {
+                model.downloadLocalModel(item)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text("This downloads \(item.sizeLabel) to this iPhone. It needs \(item.workingSetLabel). Use Wi-Fi: cellular data may be charged. You can cancel while it downloads and delete it later.")
         }
     }
 
@@ -683,7 +750,7 @@ struct LocalModelsCard: View {
         switch state {
         case .notDownloaded, .failed:
             Button("Download") {
-                model.downloadLocalModel(item)
+                confirming = item
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)

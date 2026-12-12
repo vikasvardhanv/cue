@@ -28,8 +28,8 @@ from functools import lru_cache
 from typing import Any
 
 from app.config import Settings, get_settings
-from app.services.integrations import ComposioIntegrations, Integrations, StubIntegrations
-from app.services.memory import LocalMemory, Mem0Memory, MemoryBackend
+from app.services.integrations import ComposioIntegrations, Integrations, NoIntegrations, StubIntegrations
+from app.services.memory import LocalMemory, Mem0Memory, MemoryBackend, PostgresMemory
 
 log = logging.getLogger(__name__)
 
@@ -93,6 +93,11 @@ def _configured_model(provider: str, model_name: str) -> Any:
 def get_memory() -> MemoryBackend:
     """Hosted Mem0 when a key exists, otherwise the local SQLite store."""
     settings = get_settings()
+    if settings.database_url:
+        try:
+            return PostgresMemory(settings.database_url)
+        except Exception as exc:  # noqa: BLE001 - a dead database must not stop typing
+            logging.getLogger(__name__).warning("postgres memory unavailable: %s", type(exc).__name__)
     if settings.mem0_api_key:
         try:
             return Mem0Memory(settings.mem0_api_key)
@@ -105,12 +110,19 @@ def get_memory() -> MemoryBackend:
 def get_integrations() -> Integrations:
     """Composio when a key exists, otherwise fixtures with the same shape."""
     settings = get_settings()
-    if settings.composio_api_key:
+    # A pasted "COMPOSIO_API_KEY=ak_..." line is accepted as the key alone.
+    key = (settings.composio_api_key or "").split("=", 1)[-1].strip().strip("\"'")
+    if key:
         try:
-            return ComposioIntegrations(settings.composio_api_key, settings.composio_user_id_prefix)
-        except Exception:  # noqa: BLE001
-            pass
-    return StubIntegrations()
+            return ComposioIntegrations(key, settings.composio_user_id_prefix)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("composio init failed: %s: %s", type(exc).__name__, str(exc)[:200])
+            failed = f"Composio did not start ({type(exc).__name__}: {str(exc)[:160]})."
+            if not settings.cue_demo_data:
+                none = NoIntegrations()
+                none.reason = failed
+                return none
+    return StubIntegrations() if settings.cue_demo_data else NoIntegrations()
 
 
 @lru_cache

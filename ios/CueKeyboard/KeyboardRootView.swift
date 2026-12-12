@@ -4,23 +4,27 @@
 //
 //  The whole keyboard, drawn by Cue itself (no keyboard framework).
 //
-//  Top bar:  +  |  tone  |  mic  |  Speak
-//    +      draft a reply from the last screen capture
-//    tone   cycles Auto / Formal / Casual / Flirty, and shows the detected app
-//    mic    dictation: what you say is typed
-//    Speak  the agent: what you say is an instruction it carries out
+//  Top bar:  tone  |  insight  |  Speak
+//    tone     cycles Auto / Formal / Casual / Flirty, and shows the detected app
+//    insight  one or two lines about this screen, from the last capture
+//    Speak    the agent: what you say is an instruction it carries out
 //
-//  Below: letter, number and symbol pages with shift and delete on row 3 and
-//  123 | space | return on the bottom row.
+//  Below: the system keyboard's layout and colours (letter, number and symbol
+//  pages; shift and delete on row 3; 123 | space | return on the bottom row).
 //
 
 import SwiftUI
 
+// The system keyboard's own colours, light and dark: letter keys one shade,
+// function keys (shift, delete, 123, return) a second one.
 private enum Palette {
-    static let board = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.13, alpha: 1) : UIColor(white: 0.93, alpha: 1) })
-    static let key = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.36, alpha: 1) : .white })
-    static let chip = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.26, alpha: 1) : UIColor(white: 0.94, alpha: 1) })
-    static let bar = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.18, alpha: 1) : .white })
+    private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+    static let board = dyn(UIColor(red: 0.82, green: 0.83, blue: 0.85, alpha: 1), UIColor(white: 0.17, alpha: 1))
+    static let key = dyn(.white, UIColor(white: 0.42, alpha: 1))
+    static let functionKey = dyn(UIColor(red: 0.67, green: 0.69, blue: 0.73, alpha: 1), UIColor(white: 0.27, alpha: 1))
+    static let chip = dyn(.white, UIColor(white: 0.27, alpha: 1))
     static let ink = Color(uiColor: .label)
 }
 
@@ -29,8 +33,9 @@ struct KeyboardRootView: View {
     @ObservedObject var model: KeyboardViewModel
     @State private var showingSymbols = false
 
-    private let sidePadding: CGFloat = 5
+    private let sidePadding: CGFloat = 3
     private let keySpacing: CGFloat = 6
+    private let functionWidth: CGFloat = 44
 
     private static let letters: [[String]] = [
         ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
@@ -61,51 +66,47 @@ struct KeyboardRootView: View {
         VStack(spacing: 0) {
             TopBar(model: model)
                 .frame(height: 48)
-                .padding(.bottom, 8)
+                .padding(.bottom, 6)
 
-            VStack(spacing: 8) {
+            VStack(spacing: 11) {
                 keyRow(rows[0])
                 keyRow(rows[1])
-                    .padding(.horizontal, model.showingNumbers ? 0 : 18)
+                    .padding(.horizontal, model.showingNumbers ? 0 : 19)
 
-                HStack(spacing: keySpacing) {
+                HStack(spacing: 0) {
                     if model.showingNumbers {
-                        Key(accessibility: showingSymbols ? "Numbers" : "Symbols") { showingSymbols.toggle() } label: {
-                            Text(showingSymbols ? "123" : "#+=").font(.system(size: 15, weight: .medium))
+                        Key(accessibility: showingSymbols ? "Numbers" : "Symbols", function: true) { showingSymbols.toggle() } label: {
+                            Text(showingSymbols ? "123" : "#+=").font(.system(size: 16))
                         }
-                        .frame(width: 46)
+                        .frame(width: functionWidth)
                     } else {
-                        Key(accessibility: "Shift") { model.toggleShift() } label: {
+                        Key(accessibility: "Shift", function: !model.shiftActive) { model.toggleShift() } label: {
                             Image(systemName: model.shiftActive ? "shift.fill" : "shift")
-                                .font(.system(size: 17, weight: .medium))
+                                .font(.system(size: 18))
                         }
-                        .frame(width: 46)
+                        .frame(width: functionWidth)
                     }
 
                     keyRow(rows[2], padded: false)
+                        .padding(.horizontal, 13)
 
-                    Key(accessibility: "Delete") { model.backspace() } label: {
-                        Image(systemName: "delete.left").font(.system(size: 18, weight: .medium))
-                    }
-                    .frame(width: 46)
+                    DeleteKey { model.backspace() }
+                        .frame(width: functionWidth)
                 }
                 .padding(.horizontal, sidePadding)
 
                 HStack(spacing: keySpacing) {
-                    Key(accessibility: model.showingNumbers ? "Letters" : "Numbers") {
+                    Key(accessibility: model.showingNumbers ? "Letters" : "Numbers", function: true) {
                         model.showingNumbers.toggle()
                         showingSymbols = false
                     } label: {
-                        Text(model.showingNumbers ? "ABC" : "123").font(.system(size: 16, weight: .medium))
+                        Text(model.showingNumbers ? "ABC" : "123").font(.system(size: 16))
                     }
-                    .frame(width: 92)
+                    .frame(width: 90)
 
                     Key(accessibility: "Space") { model.typed(" ") } label: { Color.clear }
 
-                    Key(accessibility: "Return") { model.typed("\n") } label: {
-                        Image(systemName: "return").font(.system(size: 18, weight: .medium))
-                    }
-                    .frame(width: 92)
+                    returnKey.frame(width: 90)
                 }
                 .padding(.horizontal, sidePadding)
             }
@@ -148,11 +149,20 @@ struct KeyboardRootView: View {
         .animation(.easeOut(duration: 0.2), value: model.banner)
     }
 
+    /// "return" in grey, or the field's own action ("send", "search", "go") in
+    /// blue, as the system keyboard shows it.
+    @ViewBuilder private var returnKey: some View {
+        let title = model.returnKeyLabel?() ?? "return"
+        Key(accessibility: title.capitalized, function: true, tint: title == "return" ? nil : .blue) { model.typed("\n") } label: {
+            Text(title).font(.system(size: 16))
+        }
+    }
+
     private func keyRow(_ keys: [String], padded: Bool = true) -> some View {
         HStack(spacing: keySpacing) {
             ForEach(keys, id: \.self) { key in
                 Key(accessibility: label(key)) { model.typed(key) } label: {
-                    Text(label(key)).font(.system(size: 22, weight: .regular))
+                    Text(label(key)).font(.system(size: 24, weight: .regular))
                 }
             }
         }
@@ -165,8 +175,17 @@ struct KeyboardRootView: View {
 private struct TopBar: View {
     @ObservedObject var model: KeyboardViewModel
 
-    private var dictating: Bool { model.isListening && !model.agentMode }
-    private var agentListening: Bool { model.isListening && model.agentMode }
+    private var agentListening: Bool { model.isListening }
+
+    /// What the strip between the tone pill and Speak shows: the live
+    /// transcript while listening, progress while working, else the insight
+    /// for this screen.
+    private var insightLine: String {
+        if model.isListening { return model.liveTranscript.isEmpty ? "Listening" : model.liveTranscript }
+        if model.agentBusy { return "Working on it" }
+        if model.phase == .loading { return "Reading the screen" }
+        return model.insight ?? "Double-tap the back of the phone to read this screen."
+    }
 
     private var toneLabel: String {
         let tone = model.style.rawValue.capitalized
@@ -176,20 +195,6 @@ private struct TopBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button {
-                model.requestDrafts()
-                if model.phase == .idle {
-                    model.showBanner("Double-tap the back of your phone to capture the screen first.")
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Palette.chip))
-            }
-            .accessibilityLabel("Draft from screen capture")
-
             Button {
                 let all = Style.allCases
                 let next = all[((all.firstIndex(of: model.style) ?? 0) + 1) % all.count]
@@ -210,24 +215,13 @@ private struct TopBar: View {
             }
             .accessibilityLabel("Tone: \(toneLabel). Tap to change.")
 
-            Spacer(minLength: 0)
-
-            Button {
-                if model.isListening {
-                    DictationSignal.shared.stop?()
-                } else {
-                    model.agentMode = false
-                    DictationSignal.shared.start?()
-                }
-            } label: {
-                Image(systemName: dictating ? "stop.fill" : "mic")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(dictating ? Color.white : Palette.ink)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(dictating ? Color.red : Palette.chip))
-            }
-            .disabled(agentListening || model.agentBusy)
-            .accessibilityLabel(dictating ? "Stop dictation" : "Dictate")
+            Text(insightLine)
+                .font(.system(size: 13))
+                .foregroundStyle(model.insight == nil && !model.isListening ? Color.secondary : Palette.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Insight: \(insightLine)")
 
             Button {
                 if model.isListening {
@@ -249,39 +243,88 @@ private struct TopBar: View {
                 .background(Capsule().fill(agentListening ? Color.red : Palette.ink))
                 .opacity(model.agentBusy ? 0.55 : 1)
             }
-            .disabled(dictating || model.agentBusy)
+            .disabled(model.agentBusy)
             .accessibilityLabel(agentListening ? "Stop and run" : "Speak an instruction to the agent")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.bar)
     }
 }
 
 // MARK: - Keys
 
-/// One key. Every key on the board is the same white tile, as in the system
-/// keyboard's light style; only the label and width differ.
+/// One key, shaped and coloured like the system keyboard's: 5 pt corners, a
+/// 1 pt shadow under it, and the letter and function shades swapped while pressed.
 private struct Key<Label: View>: View {
     let accessibility: String
+    var function = false
+    var tint: Color?
     let action: () -> Void
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        Button(action: action) {
-            label()
-                .foregroundStyle(Palette.ink)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Palette.key)
-                        .shadow(color: .black.opacity(0.12), radius: 0, x: 0, y: 1)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibility)
+        Button(action: action, label: label)
+            .buttonStyle(KeyStyle(function: function, tint: tint))
+            .accessibilityLabel(accessibility)
+    }
+}
+
+private struct KeyStyle: ButtonStyle {
+    let function: Bool
+    let tint: Color?
+
+    func makeBody(configuration: Configuration) -> some View {
+        let fill = tint ?? (function != configuration.isPressed ? Palette.functionKey : Palette.key)
+        configuration.label
+            .foregroundStyle(tint == nil ? Palette.ink : Color.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(fill)
+                    .shadow(color: .black.opacity(0.35), radius: 0, x: 0, y: 1)
+            )
+            .opacity(tint != nil && configuration.isPressed ? 0.7 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Delete removes one character on touch and keeps removing while held.
+private struct DeleteKey: View {
+    let action: () -> Void
+    @State private var pressed = false
+    @State private var timer: Timer?
+
+    var body: some View {
+        Image(systemName: pressed ? "delete.left.fill" : "delete.left")
+            .font(.system(size: 19))
+            .foregroundStyle(Palette.ink)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(pressed ? Palette.key : Palette.functionKey)
+                    .shadow(color: .black.opacity(0.35), radius: 0, x: 0, y: 1)
+            )
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !pressed else { return }
+                        pressed = true
+                        action()
+                        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in
+                            timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in action() }
+                        }
+                    }
+                    .onEnded { _ in
+                        pressed = false
+                        timer?.invalidate()
+                        timer = nil
+                    }
+            )
+            .accessibilityLabel("Delete")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
     }
 }
 

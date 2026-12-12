@@ -27,7 +27,7 @@ from fastapi.responses import RedirectResponse
 
 from app import __version__
 from app.config import get_settings
-from app.deps import describe
+from app.deps import describe, get_model, llm_model_ref
 from app.routers import agent, draft, health, memory, proactive, tools, vision, voice
 
 log = logging.getLogger("cue")

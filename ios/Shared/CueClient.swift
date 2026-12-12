@@ -110,6 +110,26 @@ final class CueClient {
         try await post("memory", body: request)
     }
 
+    struct ConnectResponse: Decodable, Sendable {
+        let url: String?
+        let error: String
+    }
+
+    /// A sign-in link for one app. The user grants access in the browser.
+    func connect(userID: String, toolkit: String) async throws -> ConnectResponse {
+        try await post("connect", body: ["user_id": userID, "toolkit": toolkit])
+    }
+
+    struct ConnectionsResponse: Decodable, Sendable {
+        let connected: [String]
+        let error: String
+    }
+
+    /// Apps this user has finished signing in to.
+    func connections(userID: String) async throws -> ConnectionsResponse {
+        try await get("connections", query: [URLQueryItem(name: "user_id", value: userID)])
+    }
+
     // MARK: - Plumbing
 
     private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {

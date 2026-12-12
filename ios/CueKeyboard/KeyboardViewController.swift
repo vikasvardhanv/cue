@@ -68,11 +68,18 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model.refresh()
+        model.autoShift()
+        model.reportFullAccess(hasFullAccess)
         if !hasFullAccess {
             // Without Full Access the keyboard cannot open a socket or the mic.
             // Saying so here beats a suggestion bar that spins forever.
             model.showBanner("Turn on Full Access for Cue to read your screen.")
         }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        model.keyboardClosed()
     }
 
     override func viewWillLayoutSubviews() {
@@ -86,7 +93,7 @@ final class KeyboardViewController: UIInputViewController {
     private var preferredHeight: CGFloat {
         // Landscape keyboards are given much less room; the bar and two rows are
         // what survives, which is still a usable keyboard.
-        traitCollection.verticalSizeClass == .compact ? 232 : 318
+        traitCollection.verticalSizeClass == .compact ? 232 : 272
     }
 
     deinit {
@@ -140,6 +147,18 @@ final class KeyboardViewController: UIInputViewController {
             case .send: return "send"
             case .search, .google, .yahoo: return "search"
             default: return nil
+            }
+        }
+
+        model.returnKeyLabel = { [weak self] in
+            switch self?.textDocumentProxy.returnKeyType {
+            case .send: return "send"
+            case .search, .google, .yahoo: return "search"
+            case .go: return "go"
+            case .done: return "done"
+            case .next: return "next"
+            case .join: return "join"
+            default: return "return"
             }
         }
 

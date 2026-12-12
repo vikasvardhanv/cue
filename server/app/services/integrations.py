@@ -11,6 +11,7 @@ account. The response shape is identical, so switching is a config change.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -59,6 +60,35 @@ class Integrations:
 
     async def connect_url(self, user_id: str, toolkit: str) -> str | None:
         return None
+
+
+class NotConnected(Exception):
+    """The user has not connected this app yet."""
+
+
+def _raise_if_not_connected(exc: Exception, app: str) -> None:
+    if "No connected account" in str(exc):
+        raise NotConnected(f"{app} is not connected. The user can connect it in the Cue app, Connect tab.") from exc
+
+
+class NoIntegrations(Integrations):
+    """Nothing is connected. Reads are empty and actions fail with the reason,
+    so a real user never sees fixture events presented as their own."""
+
+    name = "none"
+    reason = "This server has no Composio key yet, so apps cannot be connected."
+
+    async def upcoming_events(self, user_id: str, hours: int = 24) -> list[CalendarEvent]:
+        return []
+
+    async def recent_emails(self, user_id: str, limit: int = 5) -> list[EmailSummary]:
+        return []
+
+    async def connected_toolkits(self, user_id: str) -> list[str]:
+        return []
+
+    async def execute(self, user_id: str, slug: str, arguments: dict) -> dict:
+        return {"ok": False, "error": "No account is connected. Connect one in the Cue app."}
 
 
 class StubIntegrations(Integrations):
@@ -128,22 +158,27 @@ class ComposioIntegrations(Integrations):
         from composio import Composio
 
         self._prefix = prefix
-        self._composio = Composio(api_key=api_key)
+        self._composio = Composio(api_key=api_key, max_retries=0, timeout=20)
 
     def _uid(self, user_id: str) -> str:
         return f"{self._prefix}{user_id}"
 
-    def _session(self, user_id: str):
-        return self._composio.create(
+    async def _run(self, user_id: str, slug: str, arguments: dict) -> dict:
+        """One tool call for one user, off the event loop (the SDK is blocking)."""
+        res = await asyncio.to_thread(
+            self._composio.tools.execute,
+            slug,
+            arguments,
             user_id=self._uid(user_id),
-            toolkits=["gmail", "googlecalendar"],
+            dangerously_skip_version_check=True,
         )
+        return res if isinstance(res, dict) else dict(res)
 
     async def upcoming_events(self, user_id: str, hours: int = 24) -> list[CalendarEvent]:
         now = datetime.now(timezone.utc)
         try:
-            session = self._session(user_id)
-            res = session.execute(
+            res = await self._run(
+                user_id,
                 "GOOGLECALENDAR_EVENTS_LIST",
                 {
                     "calendarId": "primary",
@@ -155,6 +190,7 @@ class ComposioIntegrations(Integrations):
                 },
             )
         except Exception as exc:  # network / auth / not connected
+            _raise_if_not_connected(exc, "Google Calendar")
             log.warning("composio calendar failed: %s", exc)
             return []
         events: list[CalendarEvent] = []
@@ -176,9 +212,9 @@ class ComposioIntegrations(Integrations):
 
     async def recent_emails(self, user_id: str, limit: int = 5) -> list[EmailSummary]:
         try:
-            session = self._session(user_id)
-            res = session.execute("GMAIL_FETCH_EMAILS", {"max_results": limit, "label_ids": ["INBOX"]})
+            res = await self._run(user_id, "GMAIL_FETCH_EMAILS", {"max_results": limit, "label_ids": ["INBOX"]})
         except Exception as exc:
+            _raise_if_not_connected(exc, "Gmail")
             log.warning("composio gmail failed: %s", exc)
             return []
         out: list[EmailSummary] = []
@@ -196,9 +232,22 @@ class ComposioIntegrations(Integrations):
         return out
 
     async def execute(self, user_id: str, slug: str, arguments: dict) -> dict:
-        session = self._session(user_id)
-        res = session.execute(slug, arguments)
-        return res if isinstance(res, dict) else {"result": res}
+        return await self._run(user_id, slug, arguments)
+
+    async def connected_toolkits(self, user_id: str) -> list[str]:
+        """Toolkit slugs with an ACTIVE connected account for this user."""
+        res = await asyncio.to_thread(
+            self._composio.connected_accounts.list,
+            user_ids=[self._uid(user_id)],
+            statuses=["ACTIVE"],
+        )
+        slugs: list[str] = []
+        for item in getattr(res, "items", None) or []:
+            d = item.model_dump() if hasattr(item, "model_dump") else dict(item)
+            slug = (d.get("toolkit") or {}).get("slug") or d.get("toolkit_slug")
+            if slug and slug not in slugs:
+                slugs.append(slug)
+        return slugs
 
     async def connect_url(self, user_id: str, toolkit: str) -> str | None:
         try:
@@ -206,4 +255,5 @@ class ComposioIntegrations(Integrations):
             return getattr(req, "redirect_url", None) or getattr(req, "url", None)
         except Exception as exc:
             log.warning("composio authorize failed: %s", exc)
+            self.last_error = f"{type(exc).__name__}: {str(exc)[:200]}"
             return None

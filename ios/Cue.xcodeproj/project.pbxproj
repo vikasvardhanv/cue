@@ -25,6 +25,7 @@
 		52D4DBF481B97BAD48B2CCEE /* CueShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EE33CC90E6BD9BE5AD8044E0 /* CueShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		53BF96F0577505D744B061B3 /* CueRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F9ED71D728A08C73A98204 /* CueRootView.swift */; };
 		6488CC92CF7F7E5B136298DF /* KeyboardRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAC4D94DEED8F758A5007727 /* KeyboardRootView.swift */; };
+		6B01EA4056BC3DA3EBCC2AFF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2A4DFD40558A4DA25442A0E7 /* Assets.xcassets */; };
 		75A3EAE28B242A70D87CED4A /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = 026CC3A8DA5FE6A09B087ADE /* MLXLLM */; };
 		7A962D1967C359D66EF9AEC7 /* LocalModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4906CF82CB83664F1A6058B9 /* LocalModelStore.swift */; };
 		862DFBD0817FD88823C61B10 /* Hub in Frameworks */ = {isa = PBXBuildFile; productRef = 7C11B89DF1FFE4437FA0BE52 /* Hub */; };
@@ -84,6 +85,7 @@
 		1A36AFF187C32804BDEC15F5 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		23A4CB6B0C3901C0F7CF446B /* CueSettingsCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueSettingsCards.swift; sourceTree = "<group>"; };
 		2455604279400F2CA23F61E9 /* DictationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationController.swift; sourceTree = "<group>"; };
+		2A4DFD40558A4DA25442A0E7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		2C9C166AF67B7A5340EB9AC1 /* LocalModelCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalModelCatalog.swift; sourceTree = "<group>"; };
 		2D8EF024632B5EDD98E78A1D /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		2FF439B1991A9DF865D8546E /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
@@ -192,6 +194,7 @@
 		F8214E45F56E40C7BEE2ABC3 /* Cue */ = {
 			isa = PBXGroup;
 			children = (
+				2A4DFD40558A4DA25442A0E7 /* Assets.xcassets */,
 				8698F7A4AC991815F4C9A101 /* CaptureScreenIntent.swift */,
 				C9CBFA6B6C30326539006AEB /* CueApp.swift */,
 				3585D923C499AED1214AFAA8 /* CueAppModel.swift */,
@@ -242,6 +245,7 @@
 			buildConfigurationList = 07DB99E45FC6469A1B11CBB9 /* Build configuration list for PBXNativeTarget "Cue" */;
 			buildPhases = (
 				9E8DA20E6FE468F043DDB77F /* Sources */,
+				522D44577B7B730491927B03 /* Resources */,
 				192EBE658519728772FD02E8 /* Frameworks */,
 				4B442FADC2B0F3CFFD5D9B03 /* Embed Foundation Extensions */,
 			);
@@ -326,6 +330,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		522D44577B7B730491927B03 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6B01EA4056BC3DA3EBCC2AFF /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		7C2FC5B893026E77E58D544D /* Sources */ = {
@@ -458,7 +473,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 8UNGW75363;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -579,7 +594,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 8UNGW75363;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

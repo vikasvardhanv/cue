@@ -40,7 +40,7 @@ from app.services import actions
 from app.services.appdetect import AppContext, detect_app
 from app.services.drafting import draft
 from app.services.heuristic import redact
-from app.services.integrations import Integrations
+from app.services.integrations import Integrations, NotConnected
 from app.services.memory import MemoryBackend
 
 log = logging.getLogger(__name__)
@@ -67,6 +67,25 @@ Do what they asked, then stop.
 - If they want something written (a reply, a message, an email, a rewrite, an
   answer), put the exact text to type in `text`. It is inserted as written, so
   no quotes around it, no "Here is", no placeholders like [name].
+- If they ask you a question about their own things (calendar, email, what you
+  remember), answer in `say` and leave `text` empty. `text` is only for words
+  that go to the person they are writing to.
+- If a tool returns nothing or says no account is connected, say so. Do not
+  fill the gap.
+- Before you write to a named person, call recall with their name. When the
+  user tells you who someone is, how they like to be addressed, or a lasting
+  preference, call remember with one plain sentence that names the person.
+  Never remember passwords, codes or card numbers. If the instruction is only
+  to remember something, leave `text` empty and confirm in `say`.
+- When the field is a search box, `text` is the search query and nothing else:
+  the few words a person would type, for example "restaurants near me" or
+  "flights to Delhi Friday". The keyboard runs the search. Never describe the
+  steps, never tell the user to open an app, never write a sentence.
+  The app the user is in does the searching, so do not call run_tool to search,
+  find places or get directions, and never answer that an account is missing.
+  Leave `say` empty.
+- You are already inside the app. Never tell the user to open it or go
+  somewhere else. Do the part you can do from the keyboard.
 - If you need a fact you do not have (their calendar, recent email, something
   they told you before), call a tool first. Never invent names, times, prices
   or commitments.
@@ -102,16 +121,22 @@ def build_keyboard_agent(model: Any) -> Agent[AgentDeps, AgentOutput]:
     )
 
     @agent.tool
-    async def calendar_upcoming(ctx: RunContext[AgentDeps], hours: int = 24) -> list[dict]:
+    async def calendar_upcoming(ctx: RunContext[AgentDeps], hours: int = 24) -> list[dict] | str:
         """The user's calendar events in the next `hours` hours."""
-        events = await ctx.deps.integrations.upcoming_events(ctx.deps.user_id, hours=hours)
+        try:
+            events = await ctx.deps.integrations.upcoming_events(ctx.deps.user_id, hours=hours)
+        except NotConnected as exc:
+            return str(exc)
         ctx.deps.steps.append(AgentStep(tool="calendar_upcoming", summary=f"{len(events)} events"))
         return [e.as_dict() for e in events]
 
     @agent.tool
-    async def recent_emails(ctx: RunContext[AgentDeps], limit: int = 5) -> list[dict]:
+    async def recent_emails(ctx: RunContext[AgentDeps], limit: int = 5) -> list[dict] | str:
         """The user's most recent inbox emails: subject, sender, snippet."""
-        emails = await ctx.deps.integrations.recent_emails(ctx.deps.user_id, limit=limit)
+        try:
+            emails = await ctx.deps.integrations.recent_emails(ctx.deps.user_id, limit=limit)
+        except NotConnected as exc:
+            return str(exc)
         ctx.deps.steps.append(AgentStep(tool="recent_emails", summary=f"{len(emails)} emails"))
         return [
             {"subject": e.subject, "sender": e.sender, "snippet": e.snippet, "needs_reply": e.needs_reply}
@@ -124,6 +149,13 @@ def build_keyboard_agent(model: Any) -> Agent[AgentDeps, AgentOutput]:
         hits = await ctx.deps.memory.search(ctx.deps.user_id, query, limit=5)
         ctx.deps.steps.append(AgentStep(tool="recall", summary=f"{len(hits)} memories"))
         return [h.text for h in hits]
+
+    @agent.tool
+    async def remember(ctx: RunContext[AgentDeps], fact: str) -> str:
+        """Save one lasting fact about the user or a person they talk to."""
+        await ctx.deps.memory.add(ctx.deps.user_id, fact.strip()[:300], {"source": "agent"})
+        ctx.deps.steps.append(AgentStep(tool="remember", summary="saved"))
+        return "saved"
 
     @agent.tool
     async def run_tool(ctx: RunContext[AgentDeps], slug: str, arguments: dict[str, Any]) -> dict:
@@ -147,6 +179,15 @@ def build_keyboard_agent(model: Any) -> Agent[AgentDeps, AgentOutput]:
         return {"ok": res.ok, "result": res.result, "error": res.error}
 
     return agent
+
+
+_SEARCH_INSTRUCTIONS = """\
+The user is in an app's search box and spoke what they want. Output only the
+query to type there: the few words a person would type, for example
+"restaurants near me", "airport", "coffee open now". For directions, output
+the destination. No sentence, no quotes, no explanation. The app runs the
+search. Use what you remember about the user when it names a place.
+"""
 
 
 def _card_fields(arguments: dict[str, Any]) -> dict[str, str]:
@@ -173,6 +214,9 @@ def _prompt(req: AgentRequest, app: AppContext, screen: str, thread: str) -> str
         f"How replies read in this app: {app.rule}",
         f"Locale: {req.locale}",
     ]
+    if req.field_hint:
+        kinds = {"search": "a search box", "send": "a message field", "email": "an email address field", "url": "a web address field"}
+        parts.append(f"The cursor is in: {kinds.get(req.field_hint, req.field_hint)}")
     if req.user_name:
         parts.append(f"The user's name: {req.user_name}")
     if req.client_time:
@@ -214,19 +258,41 @@ async def run_agent(
     engine = "heuristic"
     if model is not None:
         deps = AgentDeps(user_id=req.user_id, memory=memory, integrations=integrations)
+        # Memory is looked up for every request. A small model does not
+        # reliably decide to call recall on its own.
         try:
-            result = await (agent or build_keyboard_agent(model)).run(
-                _prompt(req, app, screen, thread), deps=deps
-            )
+            hits = await memory.search(req.user_id, f"{req.instruction}\n{screen}", limit=5)
+        except Exception as exc:  # noqa: BLE001 - memory is a bonus, not a dependency
+            log.info("memory search failed: %s", exc)
+            hits = []
+        prompt = _prompt(req, app, screen, thread)
+        if hits:
+            known = "\n".join(f"- {h.text}" for h in hits)
+            prompt = f"What you remember about the user and these people:\n{known}\n\n{prompt}"
+        # A search box needs the query and nothing else. With tools in reach a
+        # small model tries to do the search itself and reports a missing
+        # account, so this path has no tools.
+        if req.field_hint == "search" and agent is None:
+            try:
+                found = await Agent(model, output_type=str, instructions=_SEARCH_INSTRUCTIONS, retries=1).run(prompt)
+                query = found.output.strip().strip('"').splitlines()[0][:120] if found.output.strip() else ""
+                if query:
+                    return respond(text=query, engine="llm")
+            except Exception as exc:  # noqa: BLE001 - fall through to the full agent
+                log.warning("search query model failed (%s)", type(exc).__name__)
+        try:
+            result = await (agent or build_keyboard_agent(model)).run(prompt, deps=deps)
+            # "Remember that ..." is a note to the keyboard, never a message to send.
+            note_only = req.instruction.strip().lower().startswith("remember")
             return respond(
-                text=result.output.text.strip(),
-                say=result.output.say.strip()[:160],
+                text="" if note_only else result.output.text.strip(),
+                say=("Saved." if note_only else result.output.say.strip())[:160],
                 steps=deps.steps,
                 pending_action=deps.pending or SuggestedAction(),
                 engine="llm",
             )
         except Exception as exc:  # noqa: BLE001 - a dead model must not break typing
-            log.warning("agent model failed (%s); falling back to drafting", type(exc).__name__)
+            log.warning("agent model failed (%s: %s); falling back to drafting", type(exc).__name__, str(exc)[:200])
             engine = "heuristic-fallback"
 
     # No model answered. The drafting engine can still write a reply from the

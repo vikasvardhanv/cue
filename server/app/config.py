@@ -35,9 +35,13 @@ class Settings(BaseSettings):
     user_name: str | None = None
 
     mem0_api_key: str | None = None
+    # Postgres for users, contacts, facts and the request log. Wins over Mem0.
+    database_url: str | None = None
 
     cue_data_dir: Path = Path("./.data")
     cue_api_key: str | None = None
+    # Fixture calendar and email for demos. Off on any deployment real users reach.
+    cue_demo_data: bool = True
 
     cors_origins: str = "*"
     log_level: str = "info"
