@@ -176,3 +176,54 @@ def test_agent_endpoint_without_a_model_or_a_screen_does_not_invent_text(client)
 
 def test_agent_endpoint_rejects_an_empty_instruction(client):
     assert client.post("/agent", json={"instruction": ""}).status_code == 422
+
+
+# --------------------------------------------------------------------------- #
+# Connection check before an answer about an app
+# --------------------------------------------------------------------------- #
+
+
+class _Connected(StubIntegrations):
+    def __init__(self, slugs):
+        self._slugs = slugs
+
+    async def connected_toolkits(self, user_id):
+        return self._slugs
+
+
+class _StatusDown(StubIntegrations):
+    async def connected_toolkits(self, user_id):
+        raise RuntimeError("composio down")
+
+
+async def _prompt_seen_by_model(tmp_path, integrations) -> tuple[str, str]:
+    seen: dict[str, str] = {}
+
+    def script(messages, info):
+        seen["text"] = str(messages)
+        return _final("", "Checked.")
+
+    res = await run_agent(
+        AgentRequest(instruction="what meetings do I have tomorrow"),
+        model=FunctionModel(script),
+        memory=LocalMemory(tmp_path / "m.sqlite3"),
+        integrations=integrations,
+    )
+    assert res.engine == "llm"
+    return seen["text"], res.say
+
+
+async def test_the_model_is_told_which_apps_are_connected(tmp_path):
+    text, _ = await _prompt_seen_by_model(tmp_path, _Connected(["googlecalendar"]))
+    assert "Connected apps: googlecalendar. Any other app is not connected." in text
+
+
+async def test_with_no_connected_app_the_model_is_told_so(tmp_path):
+    text, _ = await _prompt_seen_by_model(tmp_path, _Connected([]))
+    assert "Connected apps: none." in text
+
+
+async def test_a_failed_status_check_is_reported_not_guessed(tmp_path):
+    text, _ = await _prompt_seen_by_model(tmp_path, _StatusDown())
+    assert "could not be read right now" in text
+    assert "Connected apps: none" not in text

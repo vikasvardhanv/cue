@@ -20,6 +20,7 @@ drafting engine for reply-shaped requests and says which engine answered.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
@@ -74,8 +75,12 @@ Do what they asked, then stop.
 - You can read their calendar and email through those tools. Never say you
   cannot access them, and never offer general help in their place. "Access my
   Gmail" means: call recent_emails and report what it found.
-- If a tool returns nothing or says no account is connected, say so and name
-  the app to connect in the Connect tab. Do not fill the gap.
+- The prompt has a "Connected apps" line. For any question about an app
+  (Gmail, Calendar, Slack, or any other), first check that the app is on that
+  line. If it is not, say it is not connected, name the Connect tab, and give
+  no details from it. If it is, call its tool and answer only from what the
+  tool returns. If the tool returns nothing, say the app is connected and has
+  nothing for that request. Never invent items.
 - Before you write to a named person, call recall with their name. When the
   user tells you who someone is, how they like to be addressed, or a lasting
   preference, call remember with one plain sentence that names the person.
@@ -212,6 +217,25 @@ def _card_fields(arguments: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+async def _connections_line(integrations: Integrations, user_id: str) -> str:
+    """Which apps this user has connected, read before the model answers.
+
+    The model is told the answer instead of having to decide to check it. A
+    failed check says so, and never claims an app is connected or not.
+    """
+    check = getattr(integrations, "connected_toolkits", None)
+    if check is None:
+        return "Connected apps: unknown on this server. Call an app's tool before you say whether it is connected."
+    try:
+        slugs = sorted(await asyncio.wait_for(check(user_id), timeout=8))
+    except Exception as exc:  # noqa: BLE001 - a status check must not block the answer
+        log.warning("connection check failed (%s)", type(exc).__name__)
+        return "Connected apps: could not be read right now. Call an app's tool before you say whether it is connected."
+    if not slugs:
+        return "Connected apps: none. Nothing can be read until the user connects an app in the Connect tab."
+    return f"Connected apps: {', '.join(slugs)}. Any other app is not connected."
+
+
 def _prompt(req: AgentRequest, app: AppContext, screen: str, thread: str) -> str:
     parts = [
         f"App: {app.name or 'unknown'} ({app.category})",
@@ -284,6 +308,7 @@ async def run_agent(
                     return respond(text=query, engine="llm")
             except Exception as exc:  # noqa: BLE001 - fall through to the full agent
                 log.warning("search query model failed (%s)", type(exc).__name__)
+        prompt = f"{await _connections_line(integrations, req.user_id)}\n\n{prompt}"
         try:
             result = await (agent or build_keyboard_agent(model)).run(prompt, deps=deps)
             # "Remember that ..." is a note to the keyboard, never a message to send.
