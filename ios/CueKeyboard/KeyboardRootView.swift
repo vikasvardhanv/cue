@@ -106,20 +106,27 @@ struct KeyboardRootView: View {
                     )
                 }
 
-                SymbolKey("delete.left") {
+                Button {
                     model.backspace()
+                } label: {
+                    Image(systemName: "delete.left")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Color(uiColor: .label))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(keyFill)
                 }
+                .buttonStyle(.plain)
                 .frame(width: 66)
             }
             .padding(.horizontal, sidePadding)
 
-            // Bottom row: 123 | AI/mic | space | return
+            // Bottom row: matches Apple exactly — 123 | AI/mic | mic | space | @ | . | return
             bottomRow(width: width)
         }
     }
 
     // MARK: - Bottom row — matches Apple exactly:
-    // 123 • AI/mic (replaces smiley) • space • return
+    // 123 • AI/mic (replaces smiley) • mic • space • @ • . • return
 
     private func bottomRow(width: CGFloat) -> some View {
         HStack(spacing: keySpacing) {
@@ -129,6 +136,9 @@ struct KeyboardRootView: View {
             .frame(width: 56)
 
             VoiceKey(model: model)
+                .frame(width: 56)
+
+            MicKey(model: model)
                 .frame(width: 56)
 
             Button {
@@ -141,6 +151,16 @@ struct KeyboardRootView: View {
                     .background(keyFill)
             }
             .buttonStyle(.plain)
+
+            SymbolKey("@") {
+                model.typed("@")
+            }
+            .frame(width: 46)
+
+            SymbolKey(".") {
+                model.typed(".")
+            }
+            .frame(width: 46)
 
             Button {
                 model.typed("\n")
@@ -170,233 +190,7 @@ struct KeyboardRootView: View {
 }
 
 
-// MARK: - Input bar (drafted text + AI/mic)
-
-/// Clean input bar at the top: the drafted text on the left, the AI/mic button
-/// on the right. Fully opaque — no blur, no transparency.
-private struct InputBar: View {
-    @ObservedObject var model: KeyboardViewModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(model.insertedText.isEmpty ? " " : model.insertedText)
-                .font(.system(size: 14))
-                .foregroundStyle(Color(uiColor: .label))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 10)
-
-            VoiceKey(model: model)
-                .frame(width: 36, height: 34)
-                .padding(.trailing, 8)
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(uiColor: .systemBackground))
-        )
-        .padding(.horizontal, 8)
-    }
-}
-
-
-// MARK: - Style strip (tone chips)
-
-private struct StyleStrip: View {
-    @ObservedObject var model: KeyboardViewModel
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach([Style.auto, .formal, .casual, .flirty], id: \.self) { style in
-                Button {
-                    model.select(style)
-                } label: {
-                    Text(style == .auto ? "Auto" : style.label)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(model.style == style ? Color.white : Color.secondary)
-                        .padding(.horizontal, 9)
-                        .frame(height: 22)
-                        .background(
-                            Capsule().fill(
-                                model.style == style
-                                    ? Color.accentColor
-                                    : Color(uiColor: .systemBackground).opacity(0.85)
-                            )
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-
-            Spacer(minLength: 0)
-
-            if let capture = model.capture, capture.isFresh {
-                Text(capture.redactions.isEmpty ? "Screen read" : "\(capture.redactions.count) hidden")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .padding(.trailing, 6)
-            }
-        }
-        .padding(.horizontal, 8)
-    }
-}
-
-
-// MARK: - Suggestion bar (three reply variants)
-
-/// Shows the three drafted reply variants as chips so the user can see what was
-/// auto-inserted and switch tone if they want.
-private struct SuggestionBar: View {
-    @ObservedObject var model: KeyboardViewModel
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                switch model.phase {
-                case .idle:
-                    IdleChip()
-
-                case .loading:
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Reading your screen…")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 42)
-                    .background(cardBackground)
-
-                case .ready:
-                    ForEach(model.variants) { variant in
-                        VariantCard(variant: variant) {
-                            model.use(variant)
-                        }
-                    }
-                    if model.suggestedAction.isActionable {
-                        ActionChip(action: model.suggestedAction) {
-                            model.tappedAction(model.suggestedAction)
-                        }
-                    }
-
-                case .failed(let message):
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.system(size: 12))
-                        Text(message)
-                            .font(.system(size: 12))
-                            .lineLimit(2)
-                        Button("Retry") { model.requestDrafts() }
-                            .font(.system(size: 12, weight: .semibold))
-                            .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 42)
-                    .background(cardBackground)
-                }
-            }
-            .padding(.horizontal, 8)
-        }
-        .background(Color(uiColor: .systemBackground))
-        .scrollClipDisabled(false)
-    }
-
-    private var cardBackground: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(Color(uiColor: .systemBackground))
-    }
-}
-
-private struct IdleChip: View {
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "hand.tap")
-                .font(.system(size: 12, weight: .medium))
-            Text("Back Tap to read this screen")
-                .font(.system(size: 12))
-            Text("Cue")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .frame(height: 42)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(uiColor: .systemBackground).opacity(0.9))
-        )
-    }
-}
-
-private struct VariantCard: View {
-    let variant: Variant
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(variant.style.label.uppercased())
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(0.6)
-                    .foregroundStyle(tint)
-                Text(variant.text)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(uiColor: .label))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .frame(width: 232, alignment: .leading)
-            .frame(maxHeight: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(uiColor: .systemBackground))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(tint, lineWidth: 1.5)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var tint: Color {
-        switch variant.style {
-        case .formal: return .blue
-        case .casual: return .green
-        case .flirty: return .pink
-        case .auto: return .purple
-        }
-    }
-}
-
-private struct ActionChip: View {
-    let action: SuggestedAction
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 6) {
-                Image(systemName: action.kind.symbol)
-                    .font(.system(size: 12, weight: .medium))
-                Text(action.label)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .frame(height: 42)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.accentColor)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-
+// MARK: - Voice / AI key (replaces smiley in bottom row)
 // MARK: - Voice / AI key (replaces globe/smiley in bottom row)
 
 /// Short press: draft from screen and insert (agent mode). Long press toggles
