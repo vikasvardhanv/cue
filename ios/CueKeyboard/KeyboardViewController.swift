@@ -128,6 +128,21 @@ final class KeyboardViewController: UIInputViewController {
             self?.textDocumentProxy.documentContextBeforeInput
         }
 
+        model.fieldHint = { [weak self] in
+            guard let proxy = self?.textDocumentProxy else { return nil }
+            switch proxy.keyboardType {
+            case .emailAddress: return "email"
+            case .URL: return "url"
+            case .webSearch: return "search"
+            default: break
+            }
+            switch proxy.returnKeyType {
+            case .send: return "send"
+            case .search, .google, .yahoo: return "search"
+            default: return nil
+            }
+        }
+
         model.nextKeyboard = { [weak self] in
             self?.advanceToNextInputMode()
         }

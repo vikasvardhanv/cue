@@ -44,6 +44,7 @@ final class CueClient {
     static let shared = CueClient()
 
     private let session: URLSession
+    private let agentSession: URLSession
     private let store: CueStore
 
     init(store: CueStore = .shared) {
@@ -56,6 +57,12 @@ final class CueClient {
         config.httpCookieStorage = nil
         config.urlCache = nil
         session = URLSession(configuration: config)
+
+        // The agent may call tools and a local model before it answers, so it
+        // gets a longer leash than a draft.
+        config.timeoutIntervalForRequest = 40
+        config.timeoutIntervalForResource = 45
+        agentSession = URLSession(configuration: config)
     }
 
     // MARK: - Endpoints
@@ -70,6 +77,10 @@ final class CueClient {
 
     func draft(_ request: DraftRequest) async throws -> DraftResponse {
         try await post("draft", body: request)
+    }
+
+    func agent(_ request: AgentRequest) async throws -> AgentResponse {
+        try await send("agent", method: "POST", query: [], body: request, session: agentSession)
     }
 
     func vision(_ request: VisionRequest) async throws -> VisionResponse {
@@ -115,8 +126,10 @@ final class CueClient {
         _ path: String,
         method: String,
         query: [URLQueryItem],
-        body: Body?
+        body: Body?,
+        session: URLSession? = nil
     ) async throws -> T {
+        let session = session ?? self.session
         guard var components = store.baseURL.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) else {
             throw CueError.notConfigured
         }

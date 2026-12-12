@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "framework": null,
+  "builds": [
+    {
+      "src": "api/index.py",
+      "use": "@vercel/python",
+      "config": {
+        "runtime": "python3.11"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "/api/index.py"
+    }
+  ],
+  "env": {
+    "LLM_PROVIDER": "${LLM_PROVIDER}",
+    "LLM_MODEL": "${LLM_MODEL}",
+    "LLM_BASE_URL": "${LLM_BASE_URL}",
+    "OPENAI_API_KEY": "${OPENAI_API_KEY}",
+    "ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}",
+    "GOOGLE_API_KEY": "${GOOGLE_API_KEY}",
+    "CUE_API_KEY": "${CUE_API_KEY}",
+    "CUE_USER_NAME": "${CUE_USER_NAME}",
+    "LOG_LEVEL": "info"
+  }
+}

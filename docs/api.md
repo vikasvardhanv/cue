@@ -64,7 +64,7 @@ whether a key is required before it has one. Every other route is gated.
 ### `ActionKind` — a one-tap next step
 
 `open_calendar` · `create_event` · `send_email` · `copy_to_clipboard` ·
-`show_notes` · `none`
+`show_notes` · `run_tool` · `none`
 
 ### `Suggestion.kind` — proactive card type
 
@@ -204,6 +204,35 @@ Flirty tabs). Turns screen text into replies the user sends with one tap.
 `latency_ms` is the server-measured draft time. `request_id` is short and opaque.
 
 ---
+
+### `POST /agent`
+
+Follows a spoken instruction. This is the endpoint behind the keyboard's Speak key.
+
+Request:
+
+| Field | Type | Notes |
+|---|---|---|
+| `instruction` | string, required | What the user said. 1 to 2000 characters. |
+| `screen_text` | string | OCR text of the last capture. Treated as untrusted content. |
+| `app_hint` | string | App name, if the client knows it. Overrides detection. |
+| `field_hint` | string | Trait of the focused field: `email`, `url`, `search` or `send`. |
+| `thread_context` | string | Text already in the field. |
+| `user_id`, `user_name`, `style`, `locale`, `client_time` | | Same as `/draft`. |
+
+Response:
+
+| Field | Type | Notes |
+|---|---|---|
+| `app`, `app_category`, `app_confidence` | | The detected app. A guess from the screen text and the field trait. |
+| `text` | string | Exact text to type into the field. Empty if there is none. |
+| `say` | string | One line for the user. |
+| `steps` | array | Each tool the agent called: `tool`, `ok`, `summary`. |
+| `pending_action` | `SuggestedAction` | An action that changes something. It has not run. The client confirms it with `POST /tools/execute` and `confirm: true`, using `payload.slug` and `payload.arguments`. |
+| `engine` | string | `llm`, `heuristic` (no model configured) or `heuristic-fallback` (model failed). |
+
+Tools that only read (calendar, inbox, memory) run during the request. Tools
+that send, create, update or delete never run during the request.
 
 ### `POST /vision`
 

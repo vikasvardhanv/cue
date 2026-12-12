@@ -96,6 +96,7 @@ class DraftContext:
     screen_text: str
     style: Style
     app_hint: str | None = None
+    app_rule: str = ""
     thread_context: str | None = None
     memory_context: str = ""
     upcoming_event: str | None = None
@@ -104,6 +105,8 @@ class DraftContext:
 
     def render(self) -> str:
         parts = [f"App: {self.app_hint or 'unknown'}", f"Locale: {self.locale}"]
+        if self.app_rule:
+            parts.append(f"How replies read in this app: {self.app_rule}")
         if self.thread_context:
             parts.append(f"Earlier messages:\n{self.thread_context.strip()[:2000]}")
         parts.append(f"Text on screen now:\n{self.screen_text.strip()[:2000] or '(none)'}")

@@ -2,340 +2,291 @@
 //  KeyboardRootView.swift
 //  CueKeyboard
 //
-//  The whole keyboard: a custom top bar (mic = agent that does things for the
-//  user) sitting above an Apple-matching key grid.
+//  The whole keyboard, drawn by Cue itself (no keyboard framework).
 //
-//  Top bar: one mic key. Short press captures the screen and drafts a reply.
-//  Long press toggles dictation. Spoken commands ("hey reply", "gmail", "help")
-//  read the screen and act — the reply is applied by the agent, not typed by
-//  the user. The user never has to switch apps to get things done.
+//  Top bar:  +  |  tone  |  mic  |  Speak
+//    +      draft a reply from the last screen capture
+//    tone   cycles Auto / Formal / Casual / Flirty, and shows the detected app
+//    mic    dictation: what you say is typed
+//    Speak  the agent: what you say is an instruction it carries out
 //
-//  Below: Apple-matching QWERTY grid with shift/delete on row 3 and
-//  123 | mic | space | @ | . | return on the bottom row.
+//  Below: letter, number and symbol pages with shift and delete on row 3 and
+//  123 | space | return on the bottom row.
 //
 
 import SwiftUI
 
+private enum Palette {
+    static let board = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.13, alpha: 1) : UIColor(white: 0.93, alpha: 1) })
+    static let key = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.36, alpha: 1) : .white })
+    static let chip = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.26, alpha: 1) : UIColor(white: 0.94, alpha: 1) })
+    static let bar = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.18, alpha: 1) : .white })
+    static let ink = Color(uiColor: .label)
+}
+
 struct KeyboardRootView: View {
 
     @ObservedObject var model: KeyboardViewModel
+    @State private var showingSymbols = false
 
     private let sidePadding: CGFloat = 5
     private let keySpacing: CGFloat = 6
 
-    var body: some View {
-        GeometryReader { proxy in
-            VStack(spacing: 0) {
-                // MARK: - Top bar — mic agent (does things for the user)
-                TopBar(model: model)
-                    .frame(height: 44)
+    private static let letters: [[String]] = [
+        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+        ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+        ["z", "x", "c", "v", "b", "n", "m"],
+    ]
+    private static let numbers: [[String]] = [
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+        ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""],
+        [".", ",", "?", "!", "'"],
+    ]
+    private static let symbols: [[String]] = [
+        ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="],
+        ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"],
+        [".", ",", "?", "!", "'"],
+    ]
 
-                // MARK: - Letter keys (Apple grid)
-                VStack(spacing: 7) {
-                    // Row 1: QWERTYUIOP
-                    HStack(spacing: keySpacing) {
-                        ForEach(Self.row1, id: \.self) { key in
-                            KeyButton(
-                                label: model.shiftActive ? key.uppercased() : key,
-                                action: { model.typed(key) }
-                            )
-                        }
-                    }
-                    .padding(.horizontal, sidePadding)
-
-                    // Row 2: ASDFGHJKL
-                    HStack(spacing: keySpacing) {
-                        ForEach(Self.row2, id: \.self) { key in
-                            KeyButton(
-                                label: model.shiftActive ? key.uppercased() : key,
-                                action: { model.typed(key) }
-                            )
-                        }
-                    }
-                    .padding(.horizontal, sidePadding)
-
-                    // Row 3: shift ZXCVBNM delete
-                    HStack(spacing: keySpacing) {
-                        SpecialKey(symbol: "shift") {
-                            model.toggleShift()
-                        }
-                        .frame(width: 56)
-
-                        ForEach(Self.row3Letters, id: \.self) { key in
-                            KeyButton(
-                                label: model.shiftActive ? key.uppercased() : key,
-                                action: { model.typed(key) }
-                            )
-                        }
-
-                        Button {
-                            model.backspace()
-                        } label: {
-                            Image(systemName: "delete.left")
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(Color(uiColor: .label))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(keyFill)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(width: 66)
-                    }
-                    .padding(.horizontal, sidePadding)
-
-                    // Bottom row: 123 | mic | space | @ | . | return
-                    HStack(spacing: keySpacing) {
-                        SpecialKey(symbol: model.showingNumbers ? "abc" : "textformat.123") {
-                            model.showingNumbers.toggle()
-                        }
-                        .frame(width: 56)
-
-                        VoiceKey(model: model)
-                            .frame(width: 56)
-
-                        Button {
-                            model.typed(" ")
-                        } label: {
-                            Text("space")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Color(uiColor: .label))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(keyFill)
-                        }
-                        .buttonStyle(.plain)
-
-                        SymbolKey("@") {
-                            model.typed("@")
-                        }
-                        .frame(width: 46)
-
-                        SymbolKey(".") {
-                            model.typed(".")
-                        }
-                        .frame(width: 46)
-
-                        Button {
-                            model.typed("\n")
-                        } label: {
-                            Image(systemName: "return")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(Color(uiColor: .label))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(keyFill)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(width: 80)
-                    }
-                    .frame(height: 44)
-                    .padding(.horizontal, sidePadding)
-                }
-                .frame(maxHeight: .infinity)
-
-                if model.needsInputModeSwitch?() == true {
-                    NextKeyboardRow(model: model, width: proxy.size.width)
-                        .frame(height: 34)
-                }
-            }
-            .padding(.top, 6)
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(uiColor: .systemGray4))
-            .overlay(alignment: .bottom) {
-                if let action = model.pendingAction {
-                    ConfirmCard(
-                        action: action,
-                        onConfirm: { model.confirm(action) },
-                        onCancel: { model.pendingAction = nil }
-                    )
-                    .padding(10)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .overlay(alignment: .top) {
-                if let banner = model.banner {
-                    Text(banner)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(Color.black.opacity(0.82)))
-                        .padding(.top, 4)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.18), value: model.pendingAction != nil)
-            .animation(.easeOut(duration: 0.2), value: model.banner)
-        }
+    private var rows: [[String]] {
+        guard model.showingNumbers else { return Self.letters }
+        return showingSymbols ? Self.symbols : Self.numbers
     }
 
-    private static let row1: [String] = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
-    private static let row2: [String] = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
-    private static let row3Letters: [String] = ["z", "x", "c", "v", "b", "n", "m"]
+    private func label(_ key: String) -> String {
+        !model.showingNumbers && model.shiftActive ? key.uppercased() : key
+    }
 
-    private var keyFill: some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(Color(uiColor: .systemGray4))
-            .shadow(color: .black.opacity(0.16), radius: 0, x: 0, y: 1)
+    var body: some View {
+        VStack(spacing: 0) {
+            TopBar(model: model)
+                .frame(height: 48)
+                .padding(.bottom, 8)
+
+            VStack(spacing: 8) {
+                keyRow(rows[0])
+                keyRow(rows[1])
+                    .padding(.horizontal, model.showingNumbers ? 0 : 18)
+
+                HStack(spacing: keySpacing) {
+                    if model.showingNumbers {
+                        Key(accessibility: showingSymbols ? "Numbers" : "Symbols") { showingSymbols.toggle() } label: {
+                            Text(showingSymbols ? "123" : "#+=").font(.system(size: 15, weight: .medium))
+                        }
+                        .frame(width: 46)
+                    } else {
+                        Key(accessibility: "Shift") { model.toggleShift() } label: {
+                            Image(systemName: model.shiftActive ? "shift.fill" : "shift")
+                                .font(.system(size: 17, weight: .medium))
+                        }
+                        .frame(width: 46)
+                    }
+
+                    keyRow(rows[2], padded: false)
+
+                    Key(accessibility: "Delete") { model.backspace() } label: {
+                        Image(systemName: "delete.left").font(.system(size: 18, weight: .medium))
+                    }
+                    .frame(width: 46)
+                }
+                .padding(.horizontal, sidePadding)
+
+                HStack(spacing: keySpacing) {
+                    Key(accessibility: model.showingNumbers ? "Letters" : "Numbers") {
+                        model.showingNumbers.toggle()
+                        showingSymbols = false
+                    } label: {
+                        Text(model.showingNumbers ? "ABC" : "123").font(.system(size: 16, weight: .medium))
+                    }
+                    .frame(width: 92)
+
+                    Key(accessibility: "Space") { model.typed(" ") } label: { Color.clear }
+
+                    Key(accessibility: "Return") { model.typed("\n") } label: {
+                        Image(systemName: "return").font(.system(size: 18, weight: .medium))
+                    }
+                    .frame(width: 92)
+                }
+                .padding(.horizontal, sidePadding)
+            }
+            .frame(maxHeight: .infinity)
+
+            if model.needsInputModeSwitch?() == true {
+                NextKeyboardRow(model: model)
+                    .frame(height: 30)
+            }
+        }
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.board)
+        .overlay(alignment: .bottom) {
+            if let action = model.pendingAction {
+                ConfirmCard(
+                    action: action,
+                    onConfirm: { model.confirm(action) },
+                    onCancel: { model.pendingAction = nil }
+                )
+                .padding(10)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .overlay(alignment: .top) {
+            if let banner = model.banner {
+                Text(banner)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.86)))
+                    .padding(.top, 52)
+                    .padding(.horizontal, 12)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: model.pendingAction != nil)
+        .animation(.easeOut(duration: 0.2), value: model.banner)
+    }
+
+    private func keyRow(_ keys: [String], padded: Bool = true) -> some View {
+        HStack(spacing: keySpacing) {
+            ForEach(keys, id: \.self) { key in
+                Key(accessibility: label(key)) { model.typed(key) } label: {
+                    Text(label(key)).font(.system(size: 22, weight: .regular))
+                }
+            }
+        }
+        .padding(.horizontal, padded ? sidePadding : 0)
     }
 }
 
+// MARK: - Top bar
 
-// MARK: - Top bar — mic agent
-
-/// One mic key in a rounded bar. Short press = capture screen + draft reply.
-/// Long press = toggle dictation. Spoken commands are handled by the agent and
-/// applied directly — nothing is inserted into the text field by the user.
 private struct TopBar: View {
     @ObservedObject var model: KeyboardViewModel
-    @State private var micMode = false
+
+    private var dictating: Bool { model.isListening && !model.agentMode }
+    private var agentListening: Bool { model.isListening && model.agentMode }
+
+    private var toneLabel: String {
+        let tone = model.style.rawValue.capitalized
+        guard let app = model.detectedApp, !app.isEmpty else { return tone }
+        return "\(tone) · \(app)"
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
+            Button {
+                model.requestDrafts()
+                if model.phase == .idle {
+                    model.showBanner("Double-tap the back of your phone to capture the screen first.")
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Palette.chip))
+            }
+            .accessibilityLabel("Draft from screen capture")
+
+            Button {
+                let all = Style.allCases
+                let next = all[((all.firstIndex(of: model.style) ?? 0) + 1) % all.count]
+                model.select(next)
+            } label: {
+                HStack(spacing: 5) {
+                    Text(toneLabel)
+                        .font(.system(size: 15, weight: .medium))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .foregroundStyle(Palette.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(Capsule().fill(Palette.chip))
+            }
+            .accessibilityLabel("Tone: \(toneLabel). Tap to change.")
+
             Spacer(minLength: 0)
 
             Button {
                 if model.isListening {
                     DictationSignal.shared.stop?()
                 } else {
-                    model.requestDrafts()
-                    if model.phase == .idle {
-                        model.showBanner("Back Tap to capture your screen, then tap mic or say what you need.")
-                    }
+                    model.agentMode = false
+                    DictationSignal.shared.start?()
                 }
             } label: {
-                Image(systemName: micMode ? (model.isListening ? "mic.slash" : "mic.fill") : "sparkles")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(micMode ? (model.isListening ? Color.red : Color.accentColor) : Color.accentColor)
-                            .shadow(color: .black.opacity(0.16), radius: 0, x: 0, y: 1)
-                    )
+                Image(systemName: dictating ? "stop.fill" : "mic")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(dictating ? Color.white : Palette.ink)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(dictating ? Color.red : Palette.chip))
             }
-            .buttonStyle(.plain)
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.6)
-                    .onEnded { _ in
-                        micMode.toggle()
-                    }
-            )
+            .disabled(agentListening || model.agentBusy)
+            .accessibilityLabel(dictating ? "Stop dictation" : "Dictate")
 
-            Spacer(minLength: 0)
+            Button {
+                if model.isListening {
+                    DictationSignal.shared.stop?()
+                } else {
+                    model.agentMode = true
+                    DictationSignal.shared.start?()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: agentListening ? "stop.fill" : "waveform")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(model.agentBusy ? "Working" : (agentListening ? "Stop" : "Speak"))
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                .foregroundStyle(Color(uiColor: .systemBackground))
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(Capsule().fill(agentListening ? Color.red : Palette.ink))
+                .opacity(model.agentBusy ? 0.55 : 1)
+            }
+            .disabled(dictating || model.agentBusy)
+            .accessibilityLabel(agentListening ? "Stop and run" : "Speak an instruction to the agent")
         }
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(uiColor: .systemBackground))
-                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-        )
-        .padding(.horizontal, 12)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.bar)
     }
 }
-
 
 // MARK: - Keys
 
-private struct KeyButton: View {
-    let label: String
+/// One key. Every key on the board is the same white tile, as in the system
+/// keyboard's light style; only the label and width differ.
+private struct Key<Label: View>: View {
+    let accessibility: String
     let action: () -> Void
+    @ViewBuilder let label: () -> Label
 
     var body: some View {
         Button(action: action) {
-            Text(label)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Color(uiColor: .label))
+            label()
+                .foregroundStyle(Palette.ink)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color(uiColor: .systemGray6))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(Color(uiColor: .separator), lineWidth: 0.5)
-                        )
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Palette.key)
+                        .shadow(color: .black.opacity(0.12), radius: 0, x: 0, y: 1)
                 )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-private struct SymbolKey: View {
-    let label: String
-    let action: () -> Void
-
-    init(_ label: String, action: @escaping () -> Void) {
-        self.label = label
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Color(uiColor: .label))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color(uiColor: .systemGray6))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .stroke(Color(uiColor: .separator), lineWidth: 0.5)
-                        )
-                )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct SpecialKey: View {
-    let symbol: String
-    var active: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color(uiColor: .label))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(active ? Color.accentColor.opacity(0.85) : Color(uiColor: .systemGray3))
-                        .shadow(color: .black.opacity(0.16), radius: 0, x: 0, y: 1)
-                )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct VoiceKey: View {
-    @ObservedObject var model: KeyboardViewModel
-    @State private var micMode = false
-
-    var body: some View {
-        Button {
-            if model.isListening {
-                DictationSignal.shared.stop?()
-            } else {
-                DictationSignal.shared.start?()
-            }
-        } label: {
-            Image(systemName: model.isListening ? "mic.slash" : "mic.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(model.isListening ? Color.red : Color.accentColor)
-                        .shadow(color: .black.opacity(0.16), radius: 0, x: 0, y: 1)
-                )
-        }
-        .buttonStyle(.plain)
+        .accessibilityLabel(accessibility)
     }
 }
 
 private struct NextKeyboardRow: View {
     @ObservedObject var model: KeyboardViewModel
-    let width: CGFloat
 
     var body: some View {
         HStack {
@@ -422,8 +373,7 @@ private struct ConfirmCard: View {
     }
 
     private func payloadString(_ key: String) -> String? {
-        guard let value = action.payload[key] else { return nil }
-        return String(describing: value)
+        action.payload.text(key)
     }
 }
 

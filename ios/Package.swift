@@ -11,9 +11,6 @@ let package = Package(
         .library(name: "Cue", targets: ["Cue"]),
         .library(name: "CueShare", targets: ["CueShare"]),
     ],
-    dependencies: [
-        .package(url: "https://github.com/KeyboardKit/KeyboardKit.git", from: "7.0.0"),
-    ],
     targets: [
         .target(
             name: "Shared",
@@ -23,7 +20,6 @@ let package = Package(
         .target(
             name: "CueKeyboard",
             dependencies: [
-                .product(name: "KeyboardKit", package: "KeyboardKit"),
                 .target(name: "Shared"),
             ],
             path: "CueKeyboard"

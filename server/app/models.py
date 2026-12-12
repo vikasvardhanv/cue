@@ -51,6 +51,7 @@ class ActionKind(StrEnum):
     SEND_EMAIL = "send_email"
     COPY_TO_CLIPBOARD = "copy_to_clipboard"
     SHOW_NOTES = "show_notes"
+    RUN_TOOL = "run_tool"
     NONE = "none"
 
 
@@ -108,6 +109,10 @@ class DraftRequest(BaseModel):
     user_name: str | None = None
     style: Style = Style.AUTO
     app_hint: str | None = Field(default=None, description="e.g. 'WhatsApp', 'Gmail', 'Slack'")
+    field_hint: str | None = Field(
+        default=None,
+        description="Trait of the focused text field: 'email', 'url', 'search' or 'send'.",
+    )
     screen_text: str | None = Field(
         default=None,
         description="Text the keyboard can legitimately see: the field contents, or OCR of a screenshot.",
@@ -119,6 +124,21 @@ class DraftRequest(BaseModel):
     client_time: datetime | None = None
     # Local signals the app already has, so we do not re-ask the model.
     upcoming_event: str | None = None
+
+
+class AgentRequest(BaseModel):
+    """A spoken or typed instruction, plus what the keyboard can see."""
+
+    user_id: str = "demo"
+    user_name: str | None = None
+    instruction: str = Field(min_length=1, max_length=2000)
+    style: Style = Style.AUTO
+    app_hint: str | None = None
+    field_hint: str | None = None
+    screen_text: str | None = None
+    thread_context: str | None = None
+    locale: str = "en-US"
+    client_time: datetime | None = None
 
 
 class VisionRequest(BaseModel):
@@ -186,6 +206,31 @@ class DraftResponse(BaseModel):
     suggested_action: SuggestedAction = Field(default_factory=SuggestedAction)
     proactive: list[Suggestion] = Field(default_factory=list)
     memory_used: list[MemoryHit] = Field(default_factory=list)
+    engine: str = "heuristic"
+    latency_ms: int = 0
+
+
+class AgentStep(BaseModel):
+    """One tool call the agent made, so the user can see what it did."""
+
+    tool: str
+    ok: bool = True
+    summary: str = ""
+
+
+class AgentResponse(BaseModel):
+    protocol_version: int = PROTOCOL_VERSION
+    request_id: str
+    app: str | None = None
+    app_category: str = "unknown"
+    app_confidence: float = 0.0
+    text: str = Field(default="", description="Exact text to type into the field. Empty when there is none.")
+    say: str = Field(default="", description="One line for the user: what was done or what to know.")
+    steps: list[AgentStep] = Field(default_factory=list)
+    pending_action: SuggestedAction = Field(
+        default_factory=SuggestedAction,
+        description="An action that changes something and waits for the user's confirmation.",
+    )
     engine: str = "heuristic"
     latency_ms: int = 0
 

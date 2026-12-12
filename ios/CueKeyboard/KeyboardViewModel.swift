@@ -54,6 +54,13 @@ final class KeyboardViewModel: ObservableObject {
     @Published var pendingAction: SuggestedAction?
     @Published private(set) var banner: String?
 
+    /// True while the Speak key owns the mic: what is said goes to the agent
+    /// as an instruction instead of into the text field.
+    @Published var agentMode = false
+    @Published private(set) var agentBusy = false
+    /// The app the server recognised from the last capture, shown in the bar.
+    @Published private(set) var detectedApp: String?
+
     @Published var shiftActive = false
     @Published var showingNumbers = false
 
@@ -63,6 +70,9 @@ final class KeyboardViewModel: ObservableObject {
     var deleteBackward: (() -> Void)?
     var hasTextBeforeCursor: (() -> Bool)?
     var documentContext: (() -> String?)?
+    /// Trait of the focused field ("email", "url", "search", "send"). The only
+    /// thing iOS lets a keyboard know about where it is typing.
+    var fieldHint: (() -> String?)?
     var nextKeyboard: (() -> Void)?
     var needsInputModeSwitch: (() -> Bool)?
 
@@ -146,6 +156,7 @@ final class KeyboardViewModel: ObservableObject {
         request.style = resolvedStyle
         request.screenText = screenText
         request.appHint = capture?.appHint ?? (store.appHint.isEmpty ? nil : store.appHint)
+        request.fieldHint = fieldHint?()
         request.threadContext = documentContext?()
         request.locale = Locale.current.identifier
         request.clientTime = Date()
@@ -240,6 +251,7 @@ final class KeyboardViewModel: ObservableObject {
         variants = response.variants.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         suggestedAction = response.suggestedAction
         understanding = response.understanding
+        detectedApp = response.understanding.app
         phase = variants.isEmpty ? .failed("The server returned no drafts.") : .ready
         autoInsertBest()
     }
@@ -295,7 +307,9 @@ final class KeyboardViewModel: ObservableObject {
         isListening = listening
         if !listening {
             level = 0
-            liveTranscript = ""
+            // A manual stop cancels recognition before a final result arrives.
+            // Commit what was heard; this is a no-op when the final already landed.
+            commitTranscript()
         }
     }
 
@@ -317,44 +331,76 @@ final class KeyboardViewModel: ObservableObject {
         }
     }
 
-    /// The transcript is inserted only at the end of a session. Inserting interim
-    /// results would type and retype the same sentence into the user's message.
-    /// When the transcript is a voice command ("reply", "do this", "get this",
-    /// "send it") and a screen capture is fresh, Cue drafts from the screen and
-    /// pastes the reply directly — hands-free, no chip-tapping. Otherwise the
-    /// transcript is inserted as plain text.
+    /// The transcript is used only at the end of a session; interim results
+    /// would type and retype the same sentence. From the mic key it is inserted
+    /// as text. From the Speak key it is an instruction for the agent.
     func commitTranscript() {
         let text = liveTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         liveTranscript = ""
         guard !text.isEmpty else { return }
 
-        if isVoiceCommand(text) {
-            if usableCaptureText != nil {
-                requestDrafts()
-            } else {
-                showBanner("Back Tap to capture your screen, then say what you need.")
-            }
+        if agentMode {
+            agentMode = false
+            runAgent(text)
             return
         }
 
         insertText?(text.hasSuffix(".") || text.hasSuffix("?") || text.hasSuffix("!") ? text : text + " ")
     }
 
-    /// Voice commands that trigger the hands-free draft-and-paste flow. The mic
-    /// is an intelligent assistant — anything the user says that asks for a reply,
-    /// help, or action triggers screen capture + drafting. Not limited to a fixed
-    /// set of phrases.
-    private func isVoiceCommand(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        let triggers = [
-            "reply", "do this", "get this", "send it", "respond", "answer",
-            "help", "gmail", "email", "message", "text", "draft", "write",
-            "back to", "forward", "say", "tell", "ask",
-        ]
-        return triggers.contains { lower.contains($0) }
+    // MARK: - Agent
+
+    /// Sends a spoken instruction to the agent with whatever the keyboard can
+    /// see. Text comes back into the field; anything that would change something
+    /// outside the keyboard comes back as an action the user must confirm.
+    func runAgent(_ instruction: String) {
+        // A local-only engine never calls the server. The best it can do is the
+        // reply the Cue app drafted on device at capture time.
+        guard store.engine == .server else {
+            if usableCaptureText != nil {
+                requestDrafts()
+            } else {
+                showBanner("Tool actions need the Cue server. Switch Engine to Server in Cue.")
+            }
+            return
+        }
+
+        var request = AgentRequest(instruction: instruction)
+        request.userID = store.userID
+        request.userName = store.userName
+        request.style = store.resolvedStyle(for: capture?.text, fallback: store.style)
+        request.appHint = capture?.appHint ?? (store.appHint.isEmpty ? nil : store.appHint)
+        request.fieldHint = fieldHint?()
+        request.screenText = usableCaptureText
+        request.threadContext = documentContext?()
+        request.locale = Locale.current.identifier
+        request.clientTime = Date()
+
+        agentBusy = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.agentBusy = false }
+            do {
+                let response = try await client.agent(request)
+                self.detectedApp = response.app
+                if !response.text.isEmpty {
+                    self.insertText?(response.text)
+                    self.insertedText = response.text
+                }
+                if response.pendingAction.isActionable {
+                    self.pendingAction = response.pendingAction
+                }
+                if !response.say.isEmpty {
+                    self.showBanner(response.say)
+                }
+            } catch {
+                self.showBanner((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            }
+        }
     }
 
     func dictationFailed(_ message: String) {
+        agentMode = false
         isListening = false
         level = 0
         showBanner(message)
@@ -389,7 +435,13 @@ final class KeyboardViewModel: ObservableObject {
             guard let self else { return }
             var request = ToolExecuteRequest(slug: slug)
             request.userID = store.userID
-            request.arguments = action.payload
+            // Agent actions carry the tool's own arguments separately from the
+            // fields the confirm card shows.
+            if case .object(let arguments)? = action.payload["arguments"] {
+                request.arguments = arguments
+            } else {
+                request.arguments = action.payload
+            }
             request.confirm = true
             do {
                 let response = try await client.execute(request)
@@ -419,7 +471,7 @@ final class KeyboardViewModel: ObservableObject {
     // MARK: - Typing helpers
 
     func typed(_ text: String) {
-        insertText?(text)
+        insertText?(shiftActive ? text.uppercased() : text)
         if shiftActive { shiftActive = false }
     }
 

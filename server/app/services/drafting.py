@@ -34,6 +34,7 @@ from app.agents.reply_agent import (
 )
 from app.config import get_settings
 from app.models import DraftRequest, DraftResponse, Style, Variant
+from app.services.appdetect import detect_app
 from app.services.heuristic import analyse, compose, infer_understanding, redact, suggest_action
 from app.services.memory import MemoryBackend, build_memory_context
 from app.services.proactive import build_suggestions
@@ -81,14 +82,17 @@ async def draft(
     clean_screen, screen_redactions = redact(screen_text)
     clean_thread, thread_redactions = redact(req.thread_context or "")
 
-    sig = analyse(clean_screen, req.app_hint, user_name=get_settings().user_name)
-    understanding = infer_understanding(sig, req.app_hint)
+    # The client's hint wins; otherwise the screen's own chrome names the app.
+    app_ctx = detect_app(clean_screen, req.app_hint, req.field_hint)
+    app_name = app_ctx.name
+    sig = analyse(clean_screen, app_name, user_name=get_settings().user_name)
+    understanding = infer_understanding(sig, app_name)
     if req.upcoming_event:
         # A live calendar signal measurably improves scheduling drafts.
         understanding.confidence = round(min(1.0, understanding.confidence + 0.1), 2)
 
     # ---- 2. Who is this user? ------------------------------------------- #
-    query = f"{clean_screen}\n{clean_thread}\n{req.app_hint or ''}".strip()
+    query = f"{clean_screen}\n{clean_thread}\n{app_name or ''}".strip()
     try:
         hits = await memory.search(req.user_id, query, limit=5) if query else []
     except Exception as exc:  # noqa: BLE001 - memory is a bonus, not a dependency
@@ -104,7 +108,8 @@ async def draft(
         ctx = DraftContext(
             screen_text=clean_screen,
             style=req.style,
-            app_hint=req.app_hint,
+            app_hint=app_name,
+            app_rule=app_ctx.rule,
             thread_context=clean_thread or None,
             memory_context=memory_context,
             upcoming_event=req.upcoming_event,
@@ -145,7 +150,7 @@ async def draft(
     if suggest_proactive:
         try:
             proactive = await build_suggestions(
-                integrations, user_id=req.user_id, limit=2, hours=24, app_hint=req.app_hint
+                integrations, user_id=req.user_id, limit=2, hours=24, app_hint=app_name
             )
         except Exception as exc:  # noqa: BLE001
             log.info("proactive build failed: %s", exc)

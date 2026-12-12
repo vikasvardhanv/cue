@@ -28,7 +28,7 @@ from fastapi.responses import RedirectResponse
 from app import __version__
 from app.config import get_settings
 from app.deps import describe
-from app.routers import draft, health, memory, proactive, tools, vision, voice
+from app.routers import agent, draft, health, memory, proactive, tools, vision, voice
 
 log = logging.getLogger("cue")
 
@@ -95,7 +95,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    for module in (health, draft, vision, voice, proactive, memory, tools):
+    for module in (health, draft, agent, vision, voice, proactive, memory, tools):
         app.include_router(module.router)
 
     @app.get("/", include_in_schema=False)

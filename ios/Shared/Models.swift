@@ -122,6 +122,7 @@ enum ActionKind: String, Codable, Sendable {
     case sendEmail = "send_email"
     case copyToClipboard = "copy_to_clipboard"
     case showNotes = "show_notes"
+    case runTool = "run_tool"
     case none
 
     init(from decoder: Decoder) throws {
@@ -138,6 +139,7 @@ enum ActionKind: String, Codable, Sendable {
         case .sendEmail: return "paperplane"
         case .copyToClipboard: return "doc.on.doc"
         case .showNotes: return "note.text"
+        case .runTool: return "bolt"
         case .none: return "sparkles"
         }
     }
@@ -398,6 +400,7 @@ struct DraftRequest: Codable, Sendable {
     var userName: String?
     var style: Style = .auto
     var appHint: String?
+    var fieldHint: String?
     var screenText: String?
     var imageB64: String?
     var threadContext: String?
@@ -411,12 +414,62 @@ struct DraftRequest: Codable, Sendable {
         case userName = "user_name"
         case style
         case appHint = "app_hint"
+        case fieldHint = "field_hint"
         case screenText = "screen_text"
         case imageB64 = "image_b64"
         case threadContext = "thread_context"
         case variants, locale
         case clientTime = "client_time"
         case upcomingEvent = "upcoming_event"
+    }
+}
+
+/// A spoken instruction for the agent, plus what the keyboard can see.
+struct AgentRequest: Codable, Sendable {
+    var userID: String = "demo"
+    var userName: String?
+    var instruction: String
+    var style: Style = .auto
+    var appHint: String?
+    var fieldHint: String?
+    var screenText: String?
+    var threadContext: String?
+    var locale: String = "en-US"
+    var clientTime: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case userName = "user_name"
+        case instruction, style
+        case appHint = "app_hint"
+        case fieldHint = "field_hint"
+        case screenText = "screen_text"
+        case threadContext = "thread_context"
+        case locale
+        case clientTime = "client_time"
+    }
+}
+
+struct AgentResponse: Codable, Sendable {
+    let app: String?
+    let text: String
+    let say: String
+    let pendingAction: SuggestedAction
+    let engine: String
+
+    enum CodingKeys: String, CodingKey {
+        case app, text, say
+        case pendingAction = "pending_action"
+        case engine
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        say = try c.decodeIfPresent(String.self, forKey: .say) ?? ""
+        pendingAction = try c.decodeIfPresent(SuggestedAction.self, forKey: .pendingAction) ?? SuggestedAction()
+        engine = try c.decodeIfPresent(String.self, forKey: .engine) ?? "heuristic"
     }
 }
 
