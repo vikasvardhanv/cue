@@ -124,29 +124,53 @@ struct CueRootView: View {
 
 // MARK: - Today
 
-/// What the server says is due soon: a meeting, an email waiting on the user.
-/// The keyboard shows the first of these in its top bar.
+/// Meetings and mail that need the user, split into two groups. The keyboard
+/// shows the first suggestion when it opens.
 struct TodayCard: View {
     @EnvironmentObject private var model: CueAppModel
 
+    private var meetings: [Suggestion] { model.suggestions.filter { $0.kind == .meeting } }
+    private var mail: [Suggestion] { model.suggestions.filter { $0.kind != .meeting } }
+
     var body: some View {
-        CueCard("Coming up", subtitle: "The keyboard shows the first of these when it opens.") {
-            if model.suggestions.isEmpty {
-                Text("Nothing due. Connect a calendar or mailbox in the Connect tab to get reminders here.")
+        CueCard("Today", subtitle: "Meetings and mail that need you. Connect apps in the Connect tab to fill this in.") {
+            group(
+                "Meetings",
+                meetings,
+                empty: model.connectedApps.contains("googlecalendar")
+                    ? "No meetings in the next two days."
+                    : "Google Calendar is not connected."
+            )
+            group(
+                "Needs a reply",
+                mail,
+                empty: model.connectedApps.contains("gmail")
+                    ? "Nothing waiting on you."
+                    : "Gmail is not connected."
+            )
+            Button("Refresh") { Task { await model.loadSuggestions() } }
+                .font(.subheadline)
+        }
+    }
+
+    private func group(_ title: String, _ items: [Suggestion], empty: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if items.isEmpty {
+                Text(empty)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-            } else {
-                ForEach(model.suggestions) { item in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title).font(.subheadline.weight(.medium))
-                        if !item.subtitle.isEmpty {
-                            Text(item.subtitle).font(.caption).foregroundStyle(.secondary)
-                        }
+            }
+            ForEach(items) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.subheadline.weight(.medium))
+                    if !item.subtitle.isEmpty {
+                        Text(item.subtitle).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-            Button("Refresh") { Task { await model.loadSuggestions() } }
-                .font(.subheadline)
         }
     }
 }

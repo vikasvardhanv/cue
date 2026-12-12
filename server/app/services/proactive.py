@@ -42,6 +42,21 @@ _DEADLINE_RE = re.compile(
 )
 
 
+def _clip(text: str, limit: int) -> str:
+    """Shorten to ``limit`` characters at a word boundary, never mid-word."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return f"{cut}…"
+
+
+def _display_name(sender: str) -> str:
+    """'Priya Shah <priya@x.com>' -> 'Priya Shah'. A bare address stays as it is."""
+    name = re.sub(r"\s*<[^>]*>\s*", "", sender).strip().strip('"')
+    return name or sender.strip()
+
+
 def _sid(*parts: str) -> str:
     """Stable id so the keyboard can dedupe across refreshes."""
     digest = hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:10]
@@ -112,7 +127,7 @@ def email_card(email: EmailSummary, now: datetime) -> Suggestion:
         id=_sid("email", email.sender, email.subject),
         kind="deadline" if deadline else "email",
         title=email.subject or f"Reply to {email.sender}",
-        subtitle=f"{email.sender}: {email.snippet[:90]}".strip(),
+        subtitle=f"{_display_name(email.sender)}: {_clip(email.snippet, 90)}".strip(": "),
         primary_action=SuggestedAction(
             kind=ActionKind.SEND_EMAIL,
             label="Draft reply" if not deadline else "Reply now",

@@ -13,11 +13,39 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 log = logging.getLogger(__name__)
+
+# Senders that are machines, not people: they never need a reply.
+_AUTOMATED_SENDER = re.compile(
+    r"no-?reply|do-?not-?reply|notification|mailer-daemon|security|alert|accounts\.google", re.I
+)
+# Gmail's own bulk and marketing categories.
+_BULK_LABELS = {"CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"}
+
+
+def _needs_reply(message: dict[str, Any]) -> bool:
+    """Inbox mail from a person that the user has not answered yet."""
+    labels = set(message.get("labelIds") or [])
+    if "SENT" in labels or labels & _BULK_LABELS:
+        return False
+    return not _AUTOMATED_SENDER.search(str(message.get("sender", "")))
+
+
+def _received(message: dict[str, Any], fallback: datetime) -> datetime:
+    """The time Gmail says the mail arrived. Falls back to now if it is missing."""
+    raw = message.get("messageTimestamp")
+    if not isinstance(raw, str):
+        return fallback
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return fallback
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 @dataclass
@@ -224,9 +252,9 @@ class ComposioIntegrations(Integrations):
                 EmailSummary(
                     subject=m.get("subject", "(no subject)"),
                     sender=m.get("sender", ""),
-                    snippet=m.get("messageText", "")[:200],
-                    received=now,
-                    needs_reply=not m.get("labelIds", []).__contains__("SENT"),
+                    snippet=" ".join(str(m.get("messageText", "")).split())[:200],
+                    received=_received(m, now),
+                    needs_reply=_needs_reply(m),
                 )
             )
         return out

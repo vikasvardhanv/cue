@@ -16,6 +16,8 @@ from app.services.integrations import CalendarEvent, EmailSummary, Integrations,
 from app.services.proactive import (
     _as_utc,
     _attendee_phrase,
+    _clip,
+    _display_name,
     _human_gap,
     _sid,
     build_suggestions,
@@ -170,7 +172,7 @@ def test_email_card_promotes_anything_with_a_deadline(fragment):
 
 def test_email_card_truncates_a_long_snippet():
     card = email_card(_email(snippet="x" * 400), NOW)
-    assert card.subtitle == f"sam@northwind.io: {'x' * 90}"
+    assert card.subtitle == f"sam@northwind.io: {'x' * 90}…"
 
 
 def test_email_card_without_a_subject_names_the_sender():
@@ -343,3 +345,43 @@ async def test_both_integrations_failing_yields_an_empty_bar():
             return {}
 
     assert await build_suggestions(Dead(), user_id="demo") == []
+
+
+def test_clip_ends_at_a_word_never_mid_word():
+    text = "Take a minute to see the attached quarterly figures before Friday afternoon"
+    clipped = _clip(text, 40)
+    assert clipped.endswith("…")
+    assert len(clipped) <= 41
+    body = clipped[:-1]
+    assert text.startswith(body)
+    assert body.split()[-1] in text.split()
+
+
+def test_clip_collapses_newlines_and_leaves_short_text_alone():
+    assert _clip("Hi\n\nthere   friend", 90) == "Hi there friend"
+
+
+def test_display_name_drops_the_address():
+    assert _display_name("Priya Shah <priya@example.com>") == "Priya Shah"
+    assert _display_name('"Sam" <sam@northwind.io>') == "Sam"
+    assert _display_name("sam@northwind.io") == "sam@northwind.io"
+
+
+def test_email_card_shows_a_name_and_a_whole_word_snippet():
+    card = email_card(
+        _email(sender="Priya Shah <priya@example.com>", snippet="Please review the contract " * 8),
+        NOW,
+    )
+    assert card.subtitle.startswith("Priya Shah: Please review the contract")
+    assert "<" not in card.subtitle and card.subtitle.endswith("…")
+
+
+def test_only_people_who_wrote_to_us_need_a_reply():
+    from app.services.integrations import _needs_reply
+
+    person = {"sender": "Priya Shah <priya@example.com>", "labelIds": ["INBOX", "UNREAD"]}
+    assert _needs_reply(person) is True
+    assert _needs_reply({**person, "labelIds": ["INBOX", "SENT"]}) is False
+    assert _needs_reply({**person, "labelIds": ["INBOX", "CATEGORY_PROMOTIONS"]}) is False
+    assert _needs_reply({"sender": "Google <no-reply@accounts.google.com>", "labelIds": ["INBOX"]}) is False
+    assert _needs_reply({"sender": "Composio <security@composio.dev>", "labelIds": ["INBOX"]}) is False
