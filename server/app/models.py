@@ -66,6 +66,9 @@ class Understanding(BaseModel):
     """What the screen appears to be showing."""
 
     app: str | None = None
+    user: str | None = Field(default=None, description="The keyboard owner (you).")
+    sender: str | None = Field(default=None, description="Who sent the last message.")
+    recipient: str | None = Field(default=None, description="Who you are replying to.")
     participants: list[str] = Field(default_factory=list)
     last_message: str = ""
     intent: Intent = Intent.REPLY
@@ -102,6 +105,7 @@ class MemoryHit(BaseModel):
 
 class DraftRequest(BaseModel):
     user_id: str = "demo"
+    user_name: str | None = None
     style: Style = Style.AUTO
     app_hint: str | None = Field(default=None, description="e.g. 'WhatsApp', 'Gmail', 'Slack'")
     screen_text: str | None = Field(

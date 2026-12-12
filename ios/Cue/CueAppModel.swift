@@ -286,6 +286,7 @@ final class CueAppModel: ObservableObject {
 
         var request = DraftRequest()
         request.userID = store.userID
+        request.userName = store.userName
         // Same rule the keyboard follows: a tone saved for the person on screen
         // beats the global picker. The sample thread names Priya, so setting a
         // tone for her is directly visible here.

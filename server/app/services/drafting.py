@@ -32,6 +32,7 @@ from app.agents.reply_agent import (
     draft_with_agent,
     order_variants,
 )
+from app.config import get_settings
 from app.models import DraftRequest, DraftResponse, Style, Variant
 from app.services.heuristic import analyse, compose, infer_understanding, redact, suggest_action
 from app.services.memory import MemoryBackend, build_memory_context
@@ -48,6 +49,9 @@ def _merge_understanding(base, model_understanding):
     merged = model_understanding.model_copy(deep=True)
     merged.intent = coerce_intent(merged.intent)
     merged.app = merged.app or base.app
+    merged.user = merged.user or base.user
+    merged.sender = merged.sender or base.sender
+    merged.recipient = merged.recipient or base.recipient
     merged.participants = merged.participants or base.participants
     merged.last_message = merged.last_message or base.last_message
     merged.topics = merged.topics or base.topics
@@ -77,7 +81,7 @@ async def draft(
     clean_screen, screen_redactions = redact(screen_text)
     clean_thread, thread_redactions = redact(req.thread_context or "")
 
-    sig = analyse(clean_screen, req.app_hint)
+    sig = analyse(clean_screen, req.app_hint, user_name=get_settings().user_name)
     understanding = infer_understanding(sig, req.app_hint)
     if req.upcoming_event:
         # A live calendar signal measurably improves scheduling drafts.

@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     composio_api_key: str | None = None
     composio_user_id_prefix: str = "cue_"
 
+    # The keyboard owner's name — used to distinguish "you" from other people in
+    # the thread so replies know who is sending and who you are replying to.
+    # Set CUE_USER_NAME=YourName in .env or the environment.
+    user_name: str | None = None
+
     mem0_api_key: str | None = None
 
     cue_data_dir: Path = Path("./.data")

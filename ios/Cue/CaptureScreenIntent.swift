@@ -66,6 +66,7 @@ struct CaptureScreenIntent: AppIntent {
             let resolvedStyle = store.resolvedStyle(for: trimmed, fallback: store.style)
             var draftRequest = DraftRequest()
             draftRequest.userID = store.userID
+            draftRequest.userName = store.userName
             draftRequest.style = resolvedStyle
             draftRequest.screenText = trimmed
             draftRequest.appHint = appHint

@@ -109,8 +109,9 @@ final class CueStore {
         static let proactive = "cue.proactive"
         static let hasOnboarded = "cue.hasOnboarded"
         static let contactTones = "cue.contactTones"
-        static let engine = "cue.engine"
-        static let localModel = "cue.localModel"
+    static let engine = "cue.engine"
+    static let localModel = "cue.localModel"
+    static let userName = "cue.userName"
     }
 
     /// A phone cannot reach `localhost` — that is the phone itself. The default
@@ -163,6 +164,16 @@ final class CueStore {
         get { CueEngine(rawValue: defaults.string(forKey: Key.engine) ?? "") ?? .apple }
         set {
             defaults.set(newValue.rawValue, forKey: Key.engine)
+            CueNotifications.post(CueNotifications.settingsDidChange)
+        }
+    }
+
+    /// The keyboard owner's name. The main app sets this in Settings; the
+    /// keyboard reads it so the server knows who "you" are in a thread.
+    var userName: String? {
+        get { defaults.string(forKey: Key.userName) }
+        set {
+            defaults.set(newValue, forKey: Key.userName)
             CueNotifications.post(CueNotifications.settingsDidChange)
         }
     }

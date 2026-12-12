@@ -80,6 +80,9 @@ def redact(text: str) -> tuple[str, list[str]]:
 class Signals:
     last_message: str = ""
     speaker: str | None = None
+    user: str | None = None
+    sender: str | None = None
+    recipient: str | None = None
     has_question: bool = False
     scheduling: bool = False
     thanks: bool = False
@@ -96,7 +99,11 @@ class Signals:
     word_count: int = 0
 
 
-def analyse(screen_text: str | None, app_hint: str | None = None) -> Signals:
+def analyse(
+    screen_text: str | None,
+    app_hint: str | None = None,
+    user_name: str | None = None,
+) -> Signals:
     text = (screen_text or "").strip()
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     last = lines[-1] if lines else ""
@@ -106,7 +113,42 @@ def analyse(screen_text: str | None, app_hint: str | None = None) -> Signals:
     if m:
         speaker, last = m.group(1).strip(), m.group(2).strip()
 
-    sig = Signals(last_message=last, speaker=speaker, word_count=len(last.split()))
+    # Collect every speaker named on the screen (not only the last line) so we
+    # can tell who is who before building the Signals object.
+    seen = {p for p in (speaker,) if p}
+    participants: list[str] = []
+    if speaker:
+        participants.append(speaker)
+        seen.add(speaker)
+    for ln in lines:
+        m = _SPEAKER_RE.match(ln)
+        if m:
+            name = m.group(1).strip()
+            if name and name not in seen:
+                participants.append(name)
+                seen.add(name)
+
+    # Who is who: user = keyboard owner, sender = last speaker, recipient = the
+    # other person in the conversation (a participant who isn't the user).
+    user = user_name
+    sender = speaker
+    recipient = None
+    if speaker and speaker != user:
+        recipient = speaker
+    else:
+        others = [p for p in participants if p != user]
+        if others:
+            recipient = others[0]
+
+    sig = Signals(
+        last_message=last,
+        speaker=speaker,
+        user=user,
+        sender=sender,
+        recipient=recipient,
+        participants=participants,
+        word_count=len(last.split()),
+    )
     sig.has_question = last.endswith("?") or bool(_QUESTION_START.match(last))
     sig.scheduling = bool(_SCHEDULE_WORDS.search(last))
     sig.thanks = bool(_THANKS_WORDS.search(last))
@@ -134,17 +176,6 @@ def analyse(screen_text: str | None, app_hint: str | None = None) -> Signals:
         nm = _NAME_RE.match(last)
         if nm and nm.group(1).lower() not in {"the", "this", "that", "hi", "hey", "hello"}:
             sig.name = nm.group(1)
-
-    # Every speaker named on the screen counts as a participant, not only the
-    # last line — a reply should reflect the whole screenshot, not just its tail.
-    seen = {p for p in (speaker, sig.name) if p}
-    for ln in lines:
-        m = _SPEAKER_RE.match(ln)
-        if m:
-            name = m.group(1).strip()
-            if name and name not in seen:
-                sig.participants.append(name)
-                seen.add(name)
 
     topic_map = {
         "budget": r"budget|cost|price|invoice|quote",
@@ -205,6 +236,9 @@ def infer_understanding(sig: Signals, app_hint: str | None) -> Understanding:
 
     return Understanding(
         app=app_hint,
+        user=sig.user,
+        sender=sig.sender,
+        recipient=sig.recipient,
         participants=[p for p in (sig.speaker, sig.name) if p]
         + [p for p in sig.participants if p and p not in (sig.speaker, sig.name)],
         last_message=sig.last_message,

@@ -281,6 +281,9 @@ struct SuggestedAction: Codable, Hashable, Sendable {
 
 struct Understanding: Codable, Hashable, Sendable {
     let app: String?
+    let user: String?
+    let sender: String?
+    let recipient: String?
     let participants: [String]
     let lastMessage: String
     let intent: Intent
@@ -291,7 +294,7 @@ struct Understanding: Codable, Hashable, Sendable {
     let confidence: Double
 
     enum CodingKeys: String, CodingKey {
-        case app, participants
+        case app, user, sender, recipient, participants
         case lastMessage = "last_message"
         case intent, tone, urgency
         case detectedTime = "detected_time"
@@ -299,13 +302,16 @@ struct Understanding: Codable, Hashable, Sendable {
     }
 
     static let empty = Understanding(
-        app: nil, participants: [], lastMessage: "", intent: .reply,
+        app: nil, user: nil, sender: nil, recipient: nil, participants: [], lastMessage: "", intent: .reply,
         tone: "neutral", urgency: 0.3, detectedTime: nil, topics: [], confidence: 0.5
     )
 
-    init(app: String?, participants: [String], lastMessage: String, intent: Intent,
+    init(app: String?, user: String?, sender: String?, recipient: String?, participants: [String], lastMessage: String, intent: Intent,
          tone: String, urgency: Double, detectedTime: String?, topics: [String], confidence: Double) {
         self.app = app
+        self.user = user
+        self.sender = sender
+        self.recipient = recipient
         self.participants = participants
         self.lastMessage = lastMessage
         self.intent = intent
@@ -319,6 +325,9 @@ struct Understanding: Codable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         app = try c.decodeIfPresent(String.self, forKey: .app)
+        user = try c.decodeIfPresent(String.self, forKey: .user)
+        sender = try c.decodeIfPresent(String.self, forKey: .sender)
+        recipient = try c.decodeIfPresent(String.self, forKey: .recipient)
         participants = try c.decodeIfPresent([String].self, forKey: .participants) ?? []
         lastMessage = try c.decodeIfPresent(String.self, forKey: .lastMessage) ?? ""
         intent = try c.decodeIfPresent(Intent.self, forKey: .intent) ?? .reply
@@ -386,6 +395,7 @@ struct MemoryHit: Codable, Identifiable, Hashable, Sendable {
 
 struct DraftRequest: Codable, Sendable {
     var userID: String = "demo"
+    var userName: String?
     var style: Style = .auto
     var appHint: String?
     var screenText: String?
@@ -398,6 +408,7 @@ struct DraftRequest: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
+        case userName = "user_name"
         case style
         case appHint = "app_hint"
         case screenText = "screen_text"

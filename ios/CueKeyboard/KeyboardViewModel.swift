@@ -140,6 +140,7 @@ final class KeyboardViewModel: ObservableObject {
 
         var request = DraftRequest()
         request.userID = store.userID
+        request.userName = store.userName
         // A tone saved for the person on screen wins over the global picker.
         let resolvedStyle = store.resolvedStyle(for: capture?.text, fallback: store.style)
         request.style = resolvedStyle
