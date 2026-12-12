@@ -148,6 +148,11 @@ struct KeyboardRootView: View {
             }
             .buttonStyle(.plain)
             .frame(width: 62)
+
+            SymbolKey("delete.left") {
+                model.backspace()
+            }
+            .frame(width: 56)
         }
         .frame(height: 44)
         .padding(.horizontal, sidePadding)
@@ -416,11 +421,11 @@ private struct VoiceKey: View {
             } else {
                 model.requestDrafts()
                 if model.phase == .idle {
-                    model.showBanner("Back Tap to read this screen first.")
+                    model.showBanner("Back Tap to capture your screen, then tap AI or say what you need.")
                 }
             }
         } label: {
-            Image(systemName: micMode ? (model.isListening ? "mic.slash" : "mic.fill") : "brain")
+            Image(systemName: micMode ? (model.isListening ? "mic.slash" : "mic.fill") : "sparkles")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

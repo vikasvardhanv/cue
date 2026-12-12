@@ -57,6 +57,15 @@ async def lifespan(app: FastAPI):
     )
     if not settings.llm_enabled:
         log.info("no model configured: /draft will answer with the heuristic engine")
+    else:
+        # Warm the model at boot so the first tap responds immediately instead of
+        # paying the cold-start latency on the user's first message.
+        try:
+            _ = get_model()
+            ref = llm_model_ref()
+            log.info("model warmed: %s", ref if ref else "unknown")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("model warm-up failed: %s", exc)
 
     yield
 

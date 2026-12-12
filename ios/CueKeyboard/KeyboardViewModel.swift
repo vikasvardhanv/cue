@@ -331,7 +331,7 @@ final class KeyboardViewModel: ObservableObject {
             if usableCaptureText != nil {
                 requestDrafts()
             } else {
-                showBanner("Back Tap to read this screen first, then say reply.")
+                showBanner("Back Tap to capture your screen, then say what you need.")
             }
             return
         }
@@ -339,11 +339,17 @@ final class KeyboardViewModel: ObservableObject {
         insertText?(text.hasSuffix(".") || text.hasSuffix("?") || text.hasSuffix("!") ? text : text + " ")
     }
 
-    /// Voice commands that trigger the hands-free draft-and-paste flow. A single
-    /// spoken word is enough while driving — no chip-tapping, no typing.
+    /// Voice commands that trigger the hands-free draft-and-paste flow. The mic
+    /// is an intelligent assistant — anything the user says that asks for a reply,
+    /// help, or action triggers screen capture + drafting. Not limited to a fixed
+    /// set of phrases.
     private func isVoiceCommand(_ text: String) -> Bool {
         let lower = text.lowercased()
-        let triggers = ["reply", "do this", "get this", "send it", "respond", "answer"]
+        let triggers = [
+            "reply", "do this", "get this", "send it", "respond", "answer",
+            "help", "gmail", "email", "message", "text", "draft", "write",
+            "back to", "forward", "say", "tell", "ask",
+        ]
         return triggers.contains { lower.contains($0) }
     }
 
