@@ -26,19 +26,6 @@ struct KeyboardRootView: View {
     var body: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                // Input bar: drafted text on left, AI/mic button on right.
-                InputBar(model: model)
-                    .frame(height: 44)
-
-                // Tone chips: Formal / Casual / Flirty — one tap switches style.
-                StyleStrip(model: model)
-                    .frame(height: 26)
-
-                // Three reply variant chips so the user can see what was drafted
-                // and pick a tone without digging through menus.
-                SuggestionBar(model: model)
-                    .frame(height: 72)
-
                 keyboard(width: proxy.size.width)
                     .frame(maxHeight: .infinity)
 
@@ -82,39 +69,67 @@ struct KeyboardRootView: View {
     // MARK: - Letter keys (Apple grid)
 
     private func keyboard(width: CGFloat) -> some View {
-        let rows = model.showingNumbers ? Self.numberRows : Self.letterRows
-        return VStack(spacing: 7) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: keySpacing) {
-                    ForEach(row, id: \.self) { key in
-                        KeyButton(
-                            label: model.shiftActive ? key.uppercased() : key,
-                            action: { model.typed(key) }
-                        )
-                    }
+        VStack(spacing: 7) {
+            // Row 1: QWERTYUIOP
+            HStack(spacing: keySpacing) {
+                ForEach(Self.row1, id: \.self) { key in
+                    KeyButton(
+                        label: model.shiftActive ? key.uppercased() : key,
+                        action: { model.typed(key) }
+                    )
                 }
-                .padding(.horizontal, sidePadding)
             }
+            .padding(.horizontal, sidePadding)
 
+            // Row 2: ASDFGHJKL
+            HStack(spacing: keySpacing) {
+                ForEach(Self.row2, id: \.self) { key in
+                    KeyButton(
+                        label: model.shiftActive ? key.uppercased() : key,
+                        action: { model.typed(key) }
+                    )
+                }
+            }
+            .padding(.horizontal, sidePadding)
+
+            // Row 3: shift ZXCVBNM delete
+            HStack(spacing: keySpacing) {
+                SpecialKey(symbol: "shift") {
+                    model.toggleShift()
+                }
+                .frame(width: 56)
+
+                ForEach(Self.row3Letters, id: \.self) { key in
+                    KeyButton(
+                        label: model.shiftActive ? key.uppercased() : key,
+                        action: { model.typed(key) }
+                    )
+                }
+
+                SymbolKey("delete.left") {
+                    model.backspace()
+                }
+                .frame(width: 66)
+            }
+            .padding(.horizontal, sidePadding)
+
+            // Bottom row: 123 | AI/mic | space | return
             bottomRow(width: width)
         }
     }
 
     // MARK: - Bottom row — matches Apple exactly:
-    // 123 • globe/AI • mic • space • @ • . • return
+    // 123 • AI/mic (replaces smiley) • space • return
 
     private func bottomRow(width: CGFloat) -> some View {
         HStack(spacing: keySpacing) {
             SpecialKey(symbol: model.showingNumbers ? "abc" : "textformat.123") {
                 model.showingNumbers.toggle()
             }
-            .frame(width: 46)
+            .frame(width: 56)
 
             VoiceKey(model: model)
-                .frame(width: 46)
-
-            MicKey(model: model)
-                .frame(width: 46)
+                .frame(width: 56)
 
             Button {
                 model.typed(" ")
@@ -127,16 +142,6 @@ struct KeyboardRootView: View {
             }
             .buttonStyle(.plain)
 
-            SymbolKey("@") {
-                model.typed("@")
-            }
-            .frame(width: 46)
-
-            SymbolKey(".") {
-                model.typed(".")
-            }
-            .frame(width: 46)
-
             Button {
                 model.typed("\n")
             } label: {
@@ -147,12 +152,7 @@ struct KeyboardRootView: View {
                     .background(keyFill)
             }
             .buttonStyle(.plain)
-            .frame(width: 62)
-
-            SymbolKey("delete.left") {
-                model.backspace()
-            }
-            .frame(width: 56)
+            .frame(width: 80)
         }
         .frame(height: 44)
         .padding(.horizontal, sidePadding)
@@ -164,17 +164,9 @@ struct KeyboardRootView: View {
             .shadow(color: .black.opacity(0.16), radius: 0, x: 0, y: 1)
     }
 
-    private static let letterRows: [[String]] = [
-        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
-        ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
-        ["z", "x", "c", "v", "b", "n", "m"],
-    ]
-
-    private static let numberRows: [[String]] = [
-        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-        ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""],
-        [".", ",", "?", "!", "'"],
-    ]
+    private static let row1: [String] = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
+    private static let row2: [String] = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
+    private static let row3Letters: [String] = ["z", "x", "c", "v", "b", "n", "m"]
 }
 
 
