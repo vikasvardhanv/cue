@@ -118,7 +118,7 @@ class DraftRequest(BaseModel):
         description="Text the keyboard can legitimately see: the field contents, or OCR of a screenshot.",
     )
     image_b64: str | None = Field(default=None, description="Base64 PNG/JPEG screenshot, no data: prefix.")
-    thread_context: str | None = Field(default=None, description="Earlier messages, newline separated.")
+    thread_context: str | None = Field(default=None, description="Unsent text the user typed in the reply field.")
     variants: int = Field(default=3, ge=1, le=5)
     locale: str = "en-US"
     client_time: datetime | None = None
@@ -144,17 +144,20 @@ class AgentRequest(BaseModel):
 class VisionRequest(BaseModel):
     """A screenshot read request.
 
-    Either source is enough. The share extension sends the phone's own OCR text
-    (pixels never leave the device); a client without Vision sends the image.
-    Requiring both would force a needless upload of something we already read.
+    Either source is enough. The image lets the model say who sent each message;
+    the phone's own OCR text is the fallback when the image cannot be read.
     """
 
     user_id: str = "demo"
     image_b64: str | None = Field(
-        default=None, description="Screenshot as base64. Omit when ocr_text is supplied."
+        default=None, description="Screenshot as base64 PNG or JPEG, no data: prefix."
     )
     app_hint: str | None = None
     ocr_text: str | None = Field(default=None, description="On-device Vision framework OCR, if available.")
+    draft: DraftRequest | None = Field(
+        default=None,
+        description="Send this to get replies in the same request. Its screen_text is replaced by the read.",
+    )
 
     @model_validator(mode="after")
     def _needs_one_source(self) -> "VisionRequest":
@@ -243,6 +246,7 @@ class VisionResponse(BaseModel):
         default_factory=list, description="Things we stripped before sending anywhere, e.g. card numbers."
     )
     engine: str = "ocr"
+    drafted: DraftResponse | None = None
 
 
 class VoiceResponse(BaseModel):

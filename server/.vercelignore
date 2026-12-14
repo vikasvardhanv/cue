@@ -12,3 +12,4 @@ benchmark_models.json
 .env.*.local
 .DS_Store
 *.log
+.sops.env

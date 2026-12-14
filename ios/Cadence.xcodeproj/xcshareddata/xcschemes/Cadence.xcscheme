@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "633C62679D75DCE6F0007FB2"
-               BuildableName = "Cue.app"
-               BlueprintName = "Cue"
-               ReferencedContainer = "container:Cue.xcodeproj">
+               BlueprintIdentifier = "1D9D0CF3C214130166213D80"
+               BuildableName = "Cadence.app"
+               BlueprintName = "Cadence"
+               ReferencedContainer = "container:Cadence.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -32,10 +32,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "633C62679D75DCE6F0007FB2"
-            BuildableName = "Cue.app"
-            BlueprintName = "Cue"
-            ReferencedContainer = "container:Cue.xcodeproj">
+            BlueprintIdentifier = "1D9D0CF3C214130166213D80"
+            BuildableName = "Cadence.app"
+            BlueprintName = "Cadence"
+            ReferencedContainer = "container:Cadence.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -57,10 +57,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "633C62679D75DCE6F0007FB2"
-            BuildableName = "Cue.app"
-            BlueprintName = "Cue"
-            ReferencedContainer = "container:Cue.xcodeproj">
+            BlueprintIdentifier = "1D9D0CF3C214130166213D80"
+            BuildableName = "Cadence.app"
+            BlueprintName = "Cadence"
+            ReferencedContainer = "container:Cadence.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -76,10 +76,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "633C62679D75DCE6F0007FB2"
-            BuildableName = "Cue.app"
-            BlueprintName = "Cue"
-            ReferencedContainer = "container:Cue.xcodeproj">
+            BlueprintIdentifier = "1D9D0CF3C214130166213D80"
+            BuildableName = "Cadence.app"
+            BlueprintName = "Cadence"
+            ReferencedContainer = "container:Cadence.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

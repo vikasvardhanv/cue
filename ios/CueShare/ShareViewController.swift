@@ -58,7 +58,7 @@ final class ShareViewController: UIViewController {
         card.layer.cornerCurve = .continuous
         card.translatesAutoresizingMaskIntoConstraints = false
 
-        titleLabel.text = "Cue"
+        titleLabel.text = "Cadence"
         titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
         titleLabel.textAlignment = .center
 
@@ -124,7 +124,7 @@ final class ShareViewController: UIViewController {
     @MainActor
     private func begin() async {
         guard let shared = await loadSharedItem() else {
-            setFailure("Nothing to read. Share a screenshot or some text with Cue.")
+            setFailure("Nothing to read. Share a screenshot or some text with Cadence.")
             return
         }
 
@@ -155,7 +155,7 @@ final class ShareViewController: UIViewController {
         if store.engine != .server {
             let trimmed = ocrText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !trimmed.isEmpty else {
-                setFailure("Cue could not find words on this screen. Try a screenshot with a conversation in it.")
+                setFailure("Cadence could not find words on this screen. Try a screenshot with a conversation in it.")
                 return
             }
             let capture = ScreenCapture(
@@ -169,6 +169,12 @@ final class ShareViewController: UIViewController {
             return
         }
 
+        if let ocrText, let same = store.repeatedCapture(ocr: ocrText) {
+            store.saveCapture(same)
+            complete()
+            return
+        }
+
         setBusy(ocrText == nil ? "Reading the image…" : "Understanding the conversation…")
 
         var request = VisionRequest()
@@ -176,31 +182,37 @@ final class ShareViewController: UIViewController {
         request.appHint = store.appHint.isEmpty ? nil : store.appHint
         if let ocrText, !ocrText.isEmpty {
             request.ocrText = ocrText
-        } else if let image {
-            // Only reached when on-device OCR produced nothing. Pixels are not
-            // sent in the normal path.
-            request.imageB64 = ScreenOCR.pngBase64(from: image)
+        }
+        if let image {
+            // The image tells the model which bubbles are the user's own.
+            request.imageB64 = ScreenOCR.jpegBase64(from: image)
         }
 
         guard request.ocrText != nil || request.imageB64 != nil else {
-            setFailure("Cue could not read anything in that screenshot.")
+            setFailure("Cadence could not read anything in that screenshot.")
             return
         }
+
+        let draftRequest = store.captureDraftRequest(ocr: ocrText)
+        request.draft = draftRequest
 
         do {
             let response = try await client.vision(request)
             let text = response.screenText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else {
-                setFailure("Cue could not find words on this screen. Try a screenshot with a conversation in it.")
+                setFailure("Cadence could not find words on this screen. Try a screenshot with a conversation in it.")
                 return
             }
 
-            let capture = ScreenCapture(
+            var capture = ScreenCapture(
                 appHint: store.appHint.isEmpty ? nil : store.appHint,
                 text: text,
                 redactions: response.redactions,
-                engine: response.engine
+                engine: response.engine,
+                ocr: ocrText
             )
+            capture.drafted = response.drafted
+            capture.draftedStyle = draftRequest.style
             // `saveCapture` posts the Darwin notification the running keyboard is
             // listening for, so the reply bar appears without closing this sheet.
             store.saveCapture(capture)

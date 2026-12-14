@@ -23,8 +23,10 @@ A keyboard extension cannot see the screen and cannot start an `AVAudioEngine`. 
 Cue splits the job:
 
 1. **Capture happens outside the keyboard.** Back Tap runs a Shortcut that takes a
-   screenshot and shares it to CueShare. The image stays on the phone; Vision
-   extracts the text and only the text goes to the server.
+   screenshot and shares it to CueShare. With the server engine, the screenshot
+   and the on-device Vision text go to the server, where the model writes a
+   transcript that says who sent each message. The server redacts that text and
+   does not store the image. With an on-device engine nothing leaves the phone.
 2. **The text lands in an App Group** (`group.ai.cue.shared`) and a Darwin
    notification wakes whatever is listening.
 3. **The keyboard sees it immediately.** Next time it appears it drafts against the
@@ -43,7 +45,7 @@ Nothing is typed into a message without the user tapping it.
 - **macOS** with **Xcode 27** (verified with 27.0 / 27A266a)
 - **iOS 17.0** or later on the device or simulator
 - **Python 3.11+** for the server
-- **[XcodeGen]** if you want to regenerate `Cue.xcodeproj` from `ios/project.yml`
+- **[XcodeGen]** if you want to regenerate `Cadence.xcodeproj` from `ios/project.yml`
   (`brew install xcodegen`). The project is already checked in, so this is optional
   unless you change targets.
 
@@ -77,10 +79,10 @@ real model output set `LLM_PROVIDER`, and for Gmail/Calendar/Slack set
 ```bash
 cd ios
 xcodegen generate               # only if you changed project.yml
-open Cue.xcodeproj
+open Cadence.xcodeproj
 ```
 
-Select the **Cue** scheme and run. Then in the app:
+Select the **Cadence** scheme and run. Then in the app:
 
 1. **Keyboard** card → follow the link to Settings → General → Keyboard → Keyboards
    → Add New Keyboard → **Cue**.
@@ -134,7 +136,7 @@ The replies are already waiting.
 my-keyboard/
 ├── ios/
 │   ├── project.yml                  # single source of truth for the 3 targets
-│   ├── Cue.xcodeproj                # generated
+│   ├── Cadence.xcodeproj                # generated
 │   ├── Shared/                      # compiled into all three targets
 │   │   ├── Models.swift             # protocol v1 wire types
 │   │   ├── CueClient.swift          # the only HTTP layer
@@ -187,8 +189,9 @@ These are load-bearing; most of the unusual choices trace back to one of them.
   cannot serve them.
 - **Failures are visible.** A dead web view, a denied microphone, or a refused key
   each end as a sentence on screen, never as a spinner that never stops.
-- **The image never leaves the phone.** Vision OCR runs on device in both the share
-  extension and the App Intent; the server sees text only.
+- **The server engine reads the screenshot.** The model needs the bubble layout to
+  tell the user's messages from the other person's. The image is used for that
+  one read and is not stored. The on-device engines send nothing.
 
 ---
 

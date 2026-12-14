@@ -17,14 +17,19 @@ from fastapi import Header, HTTPException, status
 from app.config import get_settings
 
 
-async def require_key(x_cue_key: str | None = Header(default=None)) -> None:
+async def require_key(
+    x_cadence_key: str | None = Header(default=None),
+    x_cue_key: str | None = Header(default=None),
+) -> None:
+    """The iOS app sends ``X-Cadence-Key``; ``X-Cue-Key`` is kept for older builds."""
     expected = get_settings().cue_api_key
     if not expected:
         return
-    if not x_cue_key or not _constant_time_equal(x_cue_key, expected):
+    supplied = x_cadence_key or x_cue_key
+    if not supplied or not _constant_time_equal(supplied, expected):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="missing or invalid X-Cue-Key",
+            detail="missing or invalid X-Cadence-Key",
         )
 
 

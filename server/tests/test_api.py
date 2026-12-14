@@ -142,6 +142,17 @@ def test_vision_reads_the_text_the_phone_already_recognised(client):
     assert body["redactions"] == ["[card]", "[code]"]
 
 
+def test_vision_writes_replies_in_the_same_request(client):
+    res = client.post(
+        "/vision",
+        json={"ocr_text": "Sam: are you free for lunch tomorrow?", "draft": {"user_id": "t", "screen_text": "ignored"}},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["drafted"]["variants"]
+    assert client.post("/vision", json={"ocr_text": "Sam: lunch tomorrow?"}).json()["drafted"] is None
+
+
 def test_vision_requires_an_image_when_there_is_no_ocr_text(client):
     res = client.post("/vision", json={"app_hint": "WhatsApp"})
     assert res.status_code == 422
@@ -275,12 +286,12 @@ def test_a_configured_key_closes_every_router(client, monkeypatch):
 
     denied = client.post("/draft", json={})
     assert denied.status_code == 401
-    assert denied.json()["detail"] == "missing or invalid X-Cue-Key"
+    assert denied.json()["detail"] == "missing or invalid X-Cadence-Key"
 
-    wrong = client.get("/health", headers={"X-Cue-Key": "nope"})
+    wrong = client.get("/health", headers={"X-Cadence-Key": "nope"})
     assert wrong.status_code == 401
 
-    allowed = client.get("/health", headers={"X-Cue-Key": "s3cret"})
+    allowed = client.get("/health", headers={"X-Cadence-Key": "s3cret"})
     assert allowed.status_code == 200
     assert allowed.json()["ok"] is True
 
@@ -292,3 +303,18 @@ def test_capabilities_stays_open_even_when_a_key_is_configured(client, monkeypat
     res = client.get("/capabilities")
     assert res.status_code == 200
     assert res.json()["auth_required"] is True
+
+
+def test_memory_forget_removes_one_saved_fact(client):
+    client.post("/memory", json={"text": "I prefer short replies"})
+    client.post("/memory", json={"text": "My manager is Dana"})
+    res = client.post("/memory/forget", json={"text": "I prefer short replies"})
+    assert res.status_code == 200
+    texts = [f["text"] for f in res.json()["facts"]]
+    assert "I prefer short replies" not in texts and "My manager is Dana" in texts
+
+
+def test_disconnect_without_composio_reports_the_reason(client):
+    res = client.post("/disconnect", json={"user_id": "u1", "toolkit": "gmail"})
+    assert res.status_code == 200
+    assert res.json()["connected"] == []

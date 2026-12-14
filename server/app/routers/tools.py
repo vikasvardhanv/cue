@@ -68,3 +68,16 @@ async def connect(req: ConnectRequest) -> ConnectResponse:
         return ConnectResponse(error=getattr(integrations, "reason", "Apps cannot be connected on this server."))
     url = await integrations.connect_url(req.user_id, req.toolkit.strip().lower())
     return ConnectResponse(url=url, error="" if url else f"Could not start sign-in for that app. {getattr(integrations, 'last_error', '')}".strip())
+
+
+@router.post("/disconnect", response_model=ConnectionsResponse)
+async def disconnect(req: ConnectRequest) -> ConnectionsResponse:
+    """Remove this user's sign-in for one app. Returns what is still connected."""
+    integrations = get_integrations()
+    if integrations.name != "composio":
+        return ConnectionsResponse(error=getattr(integrations, "reason", ""))
+    try:
+        await integrations.disconnect(req.user_id, req.toolkit.strip().lower())
+        return ConnectionsResponse(connected=await integrations.connected_toolkits(req.user_id))
+    except Exception as exc:  # noqa: BLE001 - report, never crash the app
+        return ConnectionsResponse(error=f"Could not disconnect ({type(exc).__name__}).")

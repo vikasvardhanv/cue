@@ -40,11 +40,15 @@ def test_render_lays_out_every_fact_the_agent_may_use_in_order():
         memory_context="They call you V.",
         upcoming_event="Design critique in 2h",
         locale="en-GB",
+        me="Vikash",
+        sender="Priya",
     )
     assert ctx.render() == (
         "App: WhatsApp\n\n"
-        "Locale: en-GB\n\n"
-        "Earlier messages:\nearlier line\n\n"
+        "The user is Vikash. The last message was sent by Priya. Reply to Priya as Vikash. "
+        "Lines marked Me are the user's own.\n\n"
+        "Phone locale (hint only, the message language wins): en-GB\n\n"
+        "The user typed this in the reply field and has not sent it. It is the user's own words, not a message from anyone:\nearlier line\n\n"
         "Text on screen now:\nPriya: Can we meet Thursday at 3pm?\n\n"
         "Their calendar shows: Design critique in 2h\n\n"
         "They call you V.\n\n"
@@ -57,7 +61,8 @@ def test_render_names_an_unknown_app_and_an_empty_screen():
     ctx = DraftContext(screen_text="", style=Style.FORMAL, variants=1)
     assert ctx.render() == (
         "App: unknown\n\n"
-        "Locale: en-US\n\n"
+        "The user's name is not known. Who sent the last message is not shown. Work it out from the thread. Never write as the other person.\n\n"
+        "Phone locale (hint only, the message language wins): en-US\n\n"
         "Text on screen now:\n(none)\n\n"
         "Write 1 alternative reply in the formal style. "
         "Put the most likely-to-be-sent reply first."
@@ -67,9 +72,27 @@ def test_render_names_an_unknown_app_and_an_empty_screen():
 def test_render_skips_optional_sections_that_are_empty():
     ctx = DraftContext(screen_text="hi", style=Style.CASUAL, thread_context="", memory_context="")
     rendered = ctx.render()
-    assert "Earlier messages" not in rendered
+    assert "reply field" not in rendered
     assert "Their calendar shows" not in rendered
-    assert rendered.count("\n\n") == 3
+    assert rendered.count("\n\n") == 4
+
+
+def test_who_is_talking_puts_the_reply_on_the_other_person():
+    from app.agents.reply_agent import who_is_talking
+
+    other = who_is_talking("Vikash", "Priya")
+    assert "The user is Vikash." in other and "sent by Priya" in other
+    assert "Reply to Priya as Vikash" in other
+
+    own = who_is_talking("Vikash", "vikash")
+    assert "sent by Vikash" in own and "Do not reply to themselves" in own
+
+    # A model transcript marks the user's own bubbles "Me".
+    assert "Do not reply to themselves" in who_is_talking("Vikash", "Me")
+    assert "Do not reply to themselves" in who_is_talking(None, "me")
+
+    unknown = who_is_talking(None, None)
+    assert "name is not known" in unknown and "Never write as the other person" in unknown
 
 
 def test_render_pluralises_the_request_count():
@@ -89,7 +112,7 @@ def test_render_truncates_thread_context_to_two_thousand_characters():
     rendered = DraftContext(
         screen_text="x", style=Style.CASUAL, thread_context="b" * 2500
     ).render()
-    body = rendered.split("Earlier messages:\n", 1)[1].split("\n\nText on screen", 1)[0]
+    body = rendered.split("not a message from anyone:\n", 1)[1].split("\n\nText on screen", 1)[0]
     assert len(body) == 2000
 
 
@@ -119,6 +142,7 @@ def test_the_base_brief_forbids_signatures_and_invented_facts():
     # These two rules are the difference between a usable draft and a liability.
     assert "No signature" in _BASE_INSTRUCTIONS
     assert "Never invent facts" in _BASE_INSTRUCTIONS
+    assert "Do not decide that the\n   user is the buyer or the seller" in _BASE_INSTRUCTIONS
 
 
 def test_build_agent_defers_the_model_check():

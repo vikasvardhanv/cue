@@ -1,8 +1,8 @@
 """Screenshot understanding.
 
 The privacy contract lives here, so these tests are as much about what must
-*not* happen (pixels leaving the phone, secrets reaching the model) as about
-the parsed result.
+*not* happen (secrets reaching the drafting model, memory or the logs) as
+about the parsed result.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ async def test_device_ocr_is_preferred_and_never_calls_a_model():
     assert res.redactions == []
 
 
-async def test_ocr_beats_an_image_when_both_are_supplied():
+async def test_ocr_is_used_for_an_image_when_no_model_is_configured():
     res = await read_screen(
         ocr_text="The report is ready",
         image_b64=base64.b64encode(PNG).decode(),
@@ -136,3 +136,50 @@ async def test_ocr_chrome_is_stripped_before_analysis():
     assert res.screen_text == "Hello Sam, how are you?"
     assert res.understanding.intent == "answer_question"
     assert res.understanding.tone == "warm"
+
+
+async def test_a_model_transcript_beats_ocr_because_it_keeps_the_speakers():
+    from pydantic_ai.models.test import TestModel
+
+    res = await read_screen(
+        image_b64=base64.b64encode(PNG).decode(),
+        ocr_text="Did you book the tickets?\nReached home",
+        model=TestModel(custom_output_text="Neha: Reached home\nMe: Did you book the tickets?"),
+    )
+    assert res.engine == "vision"
+    assert res.screen_text == "Neha: Reached home\nMe: Did you book the tickets?"
+
+
+async def test_a_model_transcript_is_redacted_like_any_other_text():
+    from pydantic_ai.models.test import TestModel
+
+    res = await read_screen(
+        image_b64=base64.b64encode(PNG).decode(),
+        model=TestModel(custom_output_text="Bank: your code: 123456"),
+    )
+    assert res.engine == "vision"
+    assert "123456" not in res.screen_text
+    assert res.redactions == ["[code]"]
+
+
+async def test_ocr_covers_a_failed_model_read():
+    from pydantic_ai.models.test import TestModel
+
+    res = await read_screen(image_b64="not-base64!!", ocr_text="Priya: hello there", model=TestModel())
+    assert res.engine == "ocr"
+    assert res.screen_text == "Priya: hello there"
+
+
+def test_the_transcribe_prompt_asks_for_screen_context_and_skips_the_unsent_draft():
+    from app.services.vision import TRANSCRIBE_PROMPT
+
+    assert "square brackets" in TRANSCRIBE_PROMPT and "listing" in TRANSCRIBE_PROMPT
+    assert "unsent draft" in TRANSCRIBE_PROMPT
+
+
+def test_a_bracket_context_line_is_not_a_speaker():
+    from app.services.heuristic import analyse
+
+    sig = analyse("[Marketplace chat with Chris. Listing: Ladder, $90]\nChris: Others sell for $60 used.\nMe: Okay")
+    assert sig.sender == "Me" and "Chris" in sig.participants
+    assert all("Marketplace" not in p for p in sig.participants)

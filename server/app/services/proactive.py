@@ -26,11 +26,15 @@ context rather than opening a task. We surface, the user decides.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 
 from app.models import ActionKind, Suggestion, SuggestedAction
 from app.services.integrations import CalendarEvent, EmailSummary, Integrations
+from app.services.quota import user_ref
+
+log = logging.getLogger("cue.route")
 
 # Kinds we allow, and how many of each will ever survive ranking.
 _MAX_PER_KIND = 2
@@ -187,24 +191,32 @@ async def build_suggestions(
     """
     now = _now()
     cards: list[Suggestion] = []
+    failed = ""
 
     try:
         events = await integrations.upcoming_events(user_id, hours=hours)
-    except Exception:  # noqa: BLE001 - a broken integration must not break the bar
-        events = []
+    except Exception as exc:  # noqa: BLE001 - a broken integration must not break the bar
+        events, failed = [], f"calendar:{type(exc).__name__}"
     for event in events:
         cards.append(meeting_card(event, now))
 
     try:
         emails = await integrations.recent_emails(user_id, limit=8)
-    except Exception:  # noqa: BLE001
-        emails = []
+    except Exception as exc:  # noqa: BLE001
+        emails, failed = [], f"{failed},mail:{type(exc).__name__}".strip(",")
     for email in emails:
         if not (email.needs_reply or _DEADLINE_RE.search(f"{email.subject} {email.snippet}")):
             continue
         cards.append(email_card(email, now))
 
     ranked = rank(cards, limit, now)
+    # Counts only. This line is how an empty Today card gets explained: nothing
+    # fetched, everything filtered as bulk mail, or every card already expired.
+    log.info(
+        "route=proactive user=%s app=%s events=%d emails=%d mail_cards=%d shown=%d failed=%s",
+        user_ref(user_id), (app_hint or "-").replace(" ", "_"), len(events), len(emails),
+        sum(c.kind != "meeting" for c in cards), len(ranked), failed or "-",
+    )
 
     # In a mail app the email card is the reason the user opened the keyboard.
     if app_hint and app_hint.lower() in {"gmail", "mail", "outlook", "spark", "superhuman"}:

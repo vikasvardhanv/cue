@@ -13,6 +13,7 @@
 import Foundation
 import UIKit
 import Speech
+import AVFAudio
 
 @MainActor
 final class CueAppModel: ObservableObject {
@@ -42,8 +43,11 @@ final class CueAppModel: ObservableObject {
     @Published var serverURLString: String
     @Published var style: Style
     @Published var apiKey: String
+    @Published var userName: String
+    @Published private(set) var microphoneAuthorized = false
     @Published var appHint: String
     @Published var proactiveEnabled: Bool
+    @Published var speakReplies: Bool
     @Published var engine: CueEngine
     @Published var localModelID: String
 
@@ -53,6 +57,8 @@ final class CueAppModel: ObservableObject {
     @Published private(set) var speechRecognitionAuthorized: Bool = false
 
     @Published private(set) var connection: Connection = .unknown
+    /// Whether Speak works right now, with the first thing to fix. Nil until the first check.
+    @Published private(set) var status: CueStatus?
     @Published private(set) var capabilities: Capabilities?
     @Published private(set) var capture: ScreenCapture?
     @Published private(set) var suggestions: [Suggestion] = []
@@ -93,8 +99,10 @@ final class CueAppModel: ObservableObject {
         self.serverURLString = store.serverURLString
         self.style = store.style
         self.apiKey = store.apiKey
+        self.userName = store.userName ?? ""
         self.appHint = store.appHint
         self.proactiveEnabled = store.proactiveEnabled
+        self.speakReplies = store.speakReplies
         self.engine = store.engine
         let savedModel = store.localModelID
         self.localModelID = savedModel.isEmpty ? LocalModelCatalog.recommended.id : savedModel
@@ -108,17 +116,17 @@ final class CueAppModel: ObservableObject {
         capture = store.loadCapture()
         localModels.refreshStates()
         refreshSpeechStatus()
-        guard engine == .server else { return }
-        guard case .unknown = connection else { return }
         await checkServer()
+        await refreshConnections()
     }
 
     func refreshOnForeground() {
         capture = store.loadCapture()
         localModels.refreshStates()
-        Task { await refreshConnections() }
-        if engine == .server, proactiveEnabled, case .online = connection {
-            Task { await loadSuggestions() }
+        Task {
+            await refreshConnections()
+            await refreshStatus()
+            if proactiveEnabled { await loadSuggestions() }
         }
     }
 
@@ -132,6 +140,7 @@ final class CueAppModel: ObservableObject {
         store.apiKey = apiKey
         store.appHint = appHint
         store.proactiveEnabled = proactiveEnabled
+        store.speakReplies = speakReplies
         store.engine = engine
         store.localModelID = localModelID
     }
@@ -141,6 +150,29 @@ final class CueAppModel: ObservableObject {
     /// honest rather than cached.
     func refreshSpeechStatus() {
         speechRecognitionAuthorized = SFSpeechRecognizer.authorizationStatus() == .authorized
+        microphoneAuthorized = AVAudioApplication.shared.recordPermission == .granted
+    }
+
+    /// True when iOS will still show its own prompt. After one refusal iOS
+    /// never asks again, and the only way forward is the Settings app.
+    var canAskForVoice: Bool {
+        AVAudioApplication.shared.recordPermission == .undetermined
+            || SFSpeechRecognizer.authorizationStatus() == .notDetermined
+    }
+
+    /// Asks for the microphone, then speech recognition. The keyboard cannot
+    /// show either prompt, so the app asks for both.
+    func requestVoicePermissions() {
+        Task {
+            _ = await AVAudioApplication.requestRecordPermission()
+            requestSpeechAuthorization()
+        }
+    }
+
+    /// The user's own name, so a reply is written as them and to the other person.
+    func saveUserName() {
+        let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        store.userName = name.isEmpty ? nil : name
     }
 
     /// Prompts the system for Speech Recognition permission. This is what makes
@@ -151,6 +183,7 @@ final class CueAppModel: ObservableObject {
         SFSpeechRecognizer.requestAuthorization { status in
             Task { @MainActor in
                 self.refreshSpeechStatus()
+                await self.refreshStatus()
             }
         }
     }
@@ -219,7 +252,7 @@ final class CueAppModel: ObservableObject {
     var keyboardStatus: KeyboardStatus {
         guard let list = UserDefaults.standard.array(forKey: "AppleKeyboards") as? [String],
               !list.isEmpty else { return .unknown }
-        let identifier = (Bundle.main.bundleIdentifier ?? "com.vikashvardhan.cue") + ".keyboard"
+        let identifier = (Bundle.main.bundleIdentifier ?? "com.viktron.cadence") + ".keyboard"
         return list.contains { $0.caseInsensitiveCompare(identifier) == .orderedSame } ? .enabled : .missing
     }
 
@@ -240,6 +273,8 @@ final class CueAppModel: ObservableObject {
         message = nil
         do {
             let caps = try await client.capabilities()
+            // /capabilities needs no key, so a wrong key passes it. /health checks the key.
+            _ = try await client.health()
             capabilities = caps
             connection = .online
             if proactiveEnabled { await loadSuggestions() }
@@ -247,6 +282,27 @@ final class CueAppModel: ObservableObject {
             capabilities = nil
             connection = .offline(Self.readable(error))
         }
+        await refreshStatus()
+    }
+
+    /// Runs every check Speak depends on and publishes the result for Home.
+    func refreshStatus() async {
+        refreshSpeechStatus()
+        let server = await CueHealth.serverCheck(client: client, hasAddress: store.baseURL != nil)
+        let enabled: Bool?
+        switch keyboardStatus {
+        case .enabled: enabled = true
+        case .missing: enabled = false
+        case .unknown: enabled = nil
+        }
+        status = CueStatus.evaluate(
+            keyboard: CueHealth.keyboardCheck(enabled: enabled),
+            fullAccess: CueHealth.fullAccessCheck(granted: store.keyboardFullAccess),
+            microphone: CueHealth.microphoneCheck(),
+            speech: CueHealth.speechCheck(),
+            server: server,
+            phone: CueHealth.phoneCheck()
+        )
     }
 
     // MARK: - Memory and connections
@@ -269,6 +325,30 @@ final class CueAppModel: ObservableObject {
             memoryNote = nil
         } catch {
             memoryNote = Self.readable(error)
+        }
+    }
+
+    func forget(_ fact: MemoryHit) async {
+        do {
+            facts = try await client.forgetMemory(MemoryAddRequest(userID: store.userID, text: fact.text)).facts
+            memoryNote = nil
+        } catch {
+            memoryNote = Self.readable(error)
+        }
+    }
+
+    func disconnect(_ toolkit: String) async {
+        do {
+            let response = try await client.disconnect(userID: store.userID, toolkit: toolkit)
+            if response.error.isEmpty {
+                connectedApps = Set(response.connected)
+                connectNote = nil
+                if proactiveEnabled { await loadSuggestions() }
+            } else {
+                connectNote = response.error
+            }
+        } catch {
+            connectNote = Self.readable(error)
         }
     }
 
@@ -308,7 +388,10 @@ final class CueAppModel: ObservableObject {
         for _ in 0..<12 {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             await refreshConnections()
-            if connectedApps.contains(toolkit) { return }
+            if connectedApps.contains(toolkit) {
+                if proactiveEnabled { await loadSuggestions() }
+                return
+            }
         }
     }
 
@@ -317,7 +400,7 @@ final class CueAppModel: ObservableObject {
         var request = ProactiveRequest()
         request.userID = store.userID
         request.appHint = appHint.isEmpty ? nil : appHint
-        request.limit = 3
+        request.limit = 6
         do {
             suggestions = try await client.proactive(request).suggestions
         } catch {
@@ -398,7 +481,7 @@ final class CueAppModel: ObservableObject {
                 previewEngine = engineName
                 message = "Drafted \(engineName) — \(onDeviceVariants.count) replies, no server needed."
             case .unavailable(let reason):
-                NSLog("[Cue] on-device preview unavailable: %@", reason)
+                NSLog("[Cadence] on-device preview unavailable: %@", reason)
                 message = "Apple Intelligence isn't available (\(reason)). Switch to Downloaded model above to run locally."
             }
 

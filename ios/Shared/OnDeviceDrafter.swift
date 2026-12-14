@@ -64,8 +64,15 @@ enum OnDeviceDrafter {
     Use plain everyday words and contractions. No corporate or essay voice: \
     never "furthermore", "moreover", "delve", "utilize", "leverage", \
     or "I hope this finds you well". Keep each reply short and sendable \
-    as-is. Output only the reply lines you are asked for: no preamble, \
-    no numbering, no blank lines, no quotation marks, no explanation.
+    as-is. Reply in the language and script of the LAST message in the \
+    conversation (Hindi, Hinglish, Spanish, Arabic script, and so on). Never \
+    switch to English because these instructions are in English. Match the \
+    stakes: bad news, complaints, condolences, money or work requests get a \
+    serious reply that acknowledges them first; never joke or flirt about \
+    them. Answer only what was asked of the user, and never thank someone \
+    for something they did not do. Output only the reply lines you are asked \
+    for: no preamble, no numbering, no blank lines, no quotation marks, no \
+    explanation.
     """
 
     /// One honest entry point. Availability checks live inside so callers on a
@@ -229,6 +236,7 @@ enum OnDeviceDrafter {
         }
 
         lines.append("")
+        lines.append("Language: write in the language of the LAST message above. The phone locale (\(request.locale)) is a hint only.")
         lines.append("Replies:")
         return lines.joined(separator: "\n")
     }
@@ -292,7 +300,7 @@ enum OnDeviceDrafter {
 
     private static func style(forLabel label: String?, requested: Style) -> Style {
         guard let label = label?.lowercased(), !label.isEmpty else {
-            // No label: `.auto` means "let Cue pick", and the safest concrete
+            // No label: `.auto` means "let Cadence pick", and the safest concrete
             // pick for an unlabelled line is the neutral one.
             return requested == .auto ? .casual : requested
         }

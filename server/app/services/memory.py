@@ -33,6 +33,9 @@ class MemoryBackend:
 
     async def all(self, user_id: str, limit: int = 50) -> list[MemoryHit]: ...
 
+    async def forget(self, user_id: str, text: str) -> None:
+        """Delete one fact the user saved. Backends without delete ignore it."""
+
     async def log(
         self,
         user_id: str,
@@ -115,6 +118,10 @@ class LocalMemory(MemoryBackend):
             (user_id, limit),
         ).fetchall()
         return [MemoryHit(text=t, score=1.0, source="local") for t, _ in rows]
+
+    async def forget(self, user_id: str, text: str) -> None:
+        self._db.execute("DELETE FROM facts WHERE user_id = ? AND text = ?", (user_id, text))
+        self._db.commit()
 
 
 class Mem0Memory(MemoryBackend):
@@ -239,7 +246,7 @@ class PostgresMemory(MemoryBackend):
 
         await asyncio.to_thread(run)
 
-    def _rows(self, user_id: str) -> list[tuple[str, float]]:
+    def _rows(self, user_id: str, facts_first: list | None = None) -> list[tuple[str, float]]:
         """Facts, then what is known of each contact, newest first."""
         with self._connect() as db:
             facts = db.execute(
@@ -260,6 +267,8 @@ class PostgresMemory(MemoryBackend):
             ).fetchall()
         said = dict(last)
         rows = [(t, float(c)) for t, c in facts]
+        if facts_first is not None:
+            facts_first.append(len(rows))
         for name, app, count, seen in contacts:
             line = f"{name} is someone the user talks to{' on ' + app if app else ''} ({count} times)."
             if said.get(name):
@@ -283,8 +292,21 @@ class PostgresMemory(MemoryBackend):
         return scored[:limit]
 
     async def all(self, user_id: str, limit: int = 50) -> list[MemoryHit]:
-        rows = await asyncio.to_thread(self._rows, user_id)
-        return [MemoryHit(text=t, score=1.0, source="postgres") for t, _ in rows[:limit]]
+        saved: list[int] = []
+        rows = await asyncio.to_thread(self._rows, user_id, saved)
+        # Lines after the saved facts are worked out from past chats. The app
+        # shows a delete control only for what the user saved.
+        return [
+            MemoryHit(text=t, score=1.0, source="postgres" if i < saved[0] else "contact")
+            for i, (t, _) in enumerate(rows[:limit])
+        ]
+
+    async def forget(self, user_id: str, text: str) -> None:
+        def run() -> None:
+            with self._connect() as db:
+                db.execute("DELETE FROM cue_facts WHERE user_id = %s AND text = %s", (user_id, text))
+
+        await asyncio.to_thread(run)
 
     async def log(
         self,

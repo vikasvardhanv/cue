@@ -111,6 +111,27 @@ struct KeyboardRootView: View {
                 .padding(.horizontal, sidePadding)
             }
             .frame(maxHeight: .infinity)
+            .overlay {
+                // The bar holds two lines. A longer answer takes the key area
+                // until the user wants the keys back.
+                if model.showingAnswer, let answer = model.insight {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ScrollView {
+                            Text(answer)
+                                .font(.system(size: 16))
+                                .foregroundStyle(Palette.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        Button("Back to keys") { model.showingAnswer = false }
+                            .font(.system(size: 15, weight: .medium))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Palette.key))
+                            .foregroundStyle(Palette.ink)
+                    }
+                    .padding(12)
+                    .background(Palette.board)
+                }
+            }
 
             if model.needsInputModeSwitch?() == true {
                 NextKeyboardRow(model: model)
@@ -184,8 +205,19 @@ private struct TopBar: View {
         if model.isListening { return model.liveTranscript.isEmpty ? "Listening" : model.liveTranscript }
         if model.agentBusy { return "Working on it" }
         if model.phase == .loading { return "Reading the screen" }
+        if let status = model.status, status.light == .down, let reason = status.reason { return reason }
+        if let problem = model.problem { return problem }
         return model.insight ?? "Double-tap the back of the phone to read this screen."
     }
+
+    /// Red text when Speak is down, so the reason reads as a problem and not as a tip.
+    private var insightIsProblem: Bool {
+        if model.isListening || model.agentBusy { return false }
+        if model.status?.light == .down { return true }
+        return model.problem != nil
+    }
+
+    private var speakLight: CueLight { model.status?.light ?? .ready }
 
     private var toneLabel: String {
         let tone = model.style.rawValue.capitalized
@@ -217,21 +249,33 @@ private struct TopBar: View {
 
             Text(insightLine)
                 .font(.system(size: 13))
-                .foregroundStyle(model.insight == nil && !model.isListening ? Color.secondary : Palette.ink)
+                .foregroundStyle(insightIsProblem ? Color.red : (model.insight == nil && !model.isListening ? Color.secondary : Palette.ink))
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { if model.insight != nil { model.showingAnswer.toggle() } }
                 .accessibilityLabel("Insight: \(insightLine)")
+                .accessibilityHint("Shows the full text")
 
             Button {
                 if model.isListening {
                     DictationSignal.shared.stop?()
+                } else if model.status?.light == .down {
+                    // Not worth opening the mic: say what is wrong instead.
+                    model.showSpeakProblem()
                 } else {
                     model.agentMode = true
                     DictationSignal.shared.start?()
                 }
             } label: {
                 HStack(spacing: 6) {
+                    // The light: green ready, yellow limited, red not working.
+                    if !agentListening && !model.agentBusy {
+                        Circle()
+                            .fill(CueLightColor.color(speakLight))
+                            .frame(width: 8, height: 8)
+                    }
                     Image(systemName: agentListening ? "stop.fill" : "waveform")
                         .font(.system(size: 14, weight: .semibold))
                     Text(model.agentBusy ? "Working" : (agentListening ? "Stop" : "Speak"))
@@ -244,7 +288,7 @@ private struct TopBar: View {
                 .opacity(model.agentBusy ? 0.55 : 1)
             }
             .disabled(model.agentBusy)
-            .accessibilityLabel(agentListening ? "Stop and run" : "Speak an instruction to the agent")
+            .accessibilityLabel(agentListening ? "Stop and run" : "Speak an instruction to the agent. Status: \(CueLightColor.word(speakLight))")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 10)

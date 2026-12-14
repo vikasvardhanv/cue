@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Cue</string>
+	<string>Cadence</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,10 +20,6 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Cue listens only while you hold the mic key, so you can dictate without leaving the app you are in.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Cue turns your dictation into text inside the keyboard. Audio is transcribed on your phone.</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
@@ -42,5 +38,9 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).KeyboardViewController</string>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Cadence listens only while you hold the mic key, so you can dictate without leaving the app you are in.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Cadence turns your dictation into text inside the keyboard. Audio is transcribed on your phone.</string>
 </dict>
 </plist>

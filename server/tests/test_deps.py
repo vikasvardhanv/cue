@@ -165,6 +165,7 @@ async def test_a_failing_model_surfaces_the_real_reason(caplog, use_settings):
             suggest_proactive=False,
         )
 
-    assert res.engine == "heuristic-fallback"
-    # The real reason is in the log, not hidden behind a generic message.
+    # A failed model gives no canned reply, and the real reason is in the log.
+    assert res.engine == "model-failed"
+    assert res.variants == []
     assert any("invalid api key" in rec.getMessage() for rec in caplog.records)

@@ -1,0 +1,14 @@
+# Keeps the Vercel function warm so the first capture after a pause is not slow.
+# Free: scheduled workflows cost nothing on a public repository, and the request
+# is one small unauthenticated GET.
+name: keep-warm
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: curl -fsS -m 30 -o /dev/null -w "%{http_code} %{time_total}s\n" https://server-sage-rho-20.vercel.app/capabilities

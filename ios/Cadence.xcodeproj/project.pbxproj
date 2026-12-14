@@ -1,0 +1,786 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		021603902EC4C300DBA39B81 /* OCR.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1037A9D90DB9FE3B049ECA2 /* OCR.swift */; };
+		10C11F26F717862F20D9C3AD /* CueOnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F1ED1744BDB9D606E5B9727 /* CueOnboardingView.swift */; };
+		1C1E34C90385226783347EA9 /* CadenceKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B84EA374A018CD960FFA2917 /* CadenceKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1D11A30E3FEEDE4189886C10 /* DictationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5835992D78985DFA6D9DA6 /* DictationController.swift */; };
+		21950A3479DEC1CB565A053F /* CueStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E163DA1C88C33B44C030079A /* CueStore.swift */; };
+		25DA5F78DB81A01A2EFE22EE /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF35AA2D6AA71609400A17A /* Models.swift */; };
+		372CF198AE29F755B9E58EF9 /* CueStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E163DA1C88C33B44C030079A /* CueStore.swift */; };
+		4D14B9CB53406CA6894073E0 /* CueClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3F18EDAC35B23B8A71C8D77 /* CueClient.swift */; };
+		4F726536CD20CAD17C9660F7 /* CueAppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90CEA73A19BE62AFD3D03402 /* CueAppModel.swift */; };
+		55CCEB3E7931A4F17935F67E /* Hub in Frameworks */ = {isa = PBXBuildFile; productRef = 9435D35E4B2D8A43CE79BE60 /* Hub */; };
+		6FB23913FD967FF80EC95372 /* Vision.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 045009662B6A4D64BCCD5A7F /* Vision.framework */; };
+		79969F4FCF0FC27C4D0845D3 /* Speech.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 780FC61D71964168618CFA58 /* Speech.framework */; };
+		7ECFF1E88996D759DD5B0AB2 /* CueHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D6FE77924A23171092DC09B /* CueHealth.swift */; };
+		83DC47960BA651DA7DE63E81 /* MLXLocalDrafter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE16638F27B45E415D098C3 /* MLXLocalDrafter.swift */; };
+		91DBCC3D8D1D0446F8E6D1D0 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FC2D37D56C688C325B7B8854 /* WebKit.framework */; };
+		975139EBAA3A33A7F6CFE281 /* CueSettingsCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACA3E4124ED794F05EF47506 /* CueSettingsCards.swift */; };
+		9E078FF11B678817D84AEB8A /* CadenceShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CF66AC35D5F49FD39B382410 /* CadenceShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		9F41AAF1984787733BB10CBC /* CueStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E163DA1C88C33B44C030079A /* CueStore.swift */; };
+		9F872BD9144BFEC45FE9A970 /* LocalModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98BDE58B492F0F59FDE1A1C /* LocalModelStore.swift */; };
+		A093E2A01C2B7620D1DCE9E0 /* CueClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3F18EDAC35B23B8A71C8D77 /* CueClient.swift */; };
+		A0B10965E26138F42C677BE1 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = A599B350C290092F977C17B4 /* MLXLMCommon */; };
+		A0FEAF38A254CC0F251224D3 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF35AA2D6AA71609400A17A /* Models.swift */; };
+		A46E281E6C769573AE25DAD7 /* CaptureScreenIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77F9246C9432B2D6E2EB8386 /* CaptureScreenIntent.swift */; };
+		AD576B5421E65E9AE10DADB2 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 301EFDB9EA627A9F90B786DE /* ShareViewController.swift */; };
+		BD81DE90284799E2E6CF6A87 /* CueRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C81AA3FF8104B8541841CCB /* CueRootView.swift */; };
+		C622515EC71F4DD60A3C85C8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D62589F91269C9F8C59AECE3 /* Assets.xcassets */; };
+		CA507228229AB7233FA9AFFD /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF35AA2D6AA71609400A17A /* Models.swift */; };
+		CA7DEBC92273F86FC09DB926 /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = 392AC9E3DEB811E7CA2B071C /* MLXLLM */; };
+		CC498CBC51B8F8B0E52307F1 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3289C122A5C3C4EA251CE82E /* KeyboardViewController.swift */; };
+		D2906817DE68450FCB549143 /* CueHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D6FE77924A23171092DC09B /* CueHealth.swift */; };
+		D3F77CDDAE51F75232E62955 /* LocalModelCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F81E6E990E6F0B33932FC73E /* LocalModelCatalog.swift */; };
+		D5FE8B0917ED16722BEF6E2D /* CueHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D6FE77924A23171092DC09B /* CueHealth.swift */; };
+		D7AF65A1BBBE120501378DD1 /* KeyboardRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE401C9766479688B6F57EBC /* KeyboardRootView.swift */; };
+		D88BAF5F68E968DE3011D271 /* KeyboardViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7575C70D84E27D4F64D30E0 /* KeyboardViewModel.swift */; };
+		D9235922F577492AEF2C76F7 /* OnDeviceDrafter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD33C72FD88F2BC2DDE1A333 /* OnDeviceDrafter.swift */; };
+		DA5F3E44315D302F46894CF8 /* CueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA268E647273BE2B7A044BE7 /* CueApp.swift */; };
+		DDBCE999F3ABDD47A38748A8 /* CueClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3F18EDAC35B23B8A71C8D77 /* CueClient.swift */; };
+		E45B0379A6FF5F04304C3A62 /* OCR.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1037A9D90DB9FE3B049ECA2 /* OCR.swift */; };
+		E626D38008D70761BB451B77 /* OnDeviceDrafter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD33C72FD88F2BC2DDE1A333 /* OnDeviceDrafter.swift */; };
+		F9D76D5B2BC66335B0ED2DC4 /* OnDeviceDrafter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD33C72FD88F2BC2DDE1A333 /* OnDeviceDrafter.swift */; };
+		FDE69A50E2A3E3736BB9C73B /* OCR.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1037A9D90DB9FE3B049ECA2 /* OCR.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		3420F1E649F73B06D19DB451 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9FA114BF81E88A4D01B65D31 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3770A16545DDFDD9EFA1CF6E;
+			remoteInfo = CadenceKeyboard;
+		};
+		C7F5A7D31A4C6E49ADAF7C4D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9FA114BF81E88A4D01B65D31 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8899611A55BFF06AF32501EF;
+			remoteInfo = CadenceShare;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		D57FF7F6BEE70DC10BCD928E /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1C1E34C90385226783347EA9 /* CadenceKeyboard.appex in Embed Foundation Extensions */,
+				9E078FF11B678817D84AEB8A /* CadenceShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		045009662B6A4D64BCCD5A7F /* Vision.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Vision.framework; path = System/Library/Frameworks/Vision.framework; sourceTree = SDKROOT; };
+		2747B5C0BD75EFECA1D2569B /* Cadence.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Cadence.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		301EFDB9EA627A9F90B786DE /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		3289C122A5C3C4EA251CE82E /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		4EF35AA2D6AA71609400A17A /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		77F9246C9432B2D6E2EB8386 /* CaptureScreenIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureScreenIntent.swift; sourceTree = "<group>"; };
+		780FC61D71964168618CFA58 /* Speech.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Speech.framework; path = System/Library/Frameworks/Speech.framework; sourceTree = SDKROOT; };
+		7D6FE77924A23171092DC09B /* CueHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueHealth.swift; sourceTree = "<group>"; };
+		8BE16638F27B45E415D098C3 /* MLXLocalDrafter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MLXLocalDrafter.swift; sourceTree = "<group>"; };
+		8C81AA3FF8104B8541841CCB /* CueRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueRootView.swift; sourceTree = "<group>"; };
+		90CEA73A19BE62AFD3D03402 /* CueAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueAppModel.swift; sourceTree = "<group>"; };
+		9F1ED1744BDB9D606E5B9727 /* CueOnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueOnboardingView.swift; sourceTree = "<group>"; };
+		A1037A9D90DB9FE3B049ECA2 /* OCR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCR.swift; sourceTree = "<group>"; };
+		AC5835992D78985DFA6D9DA6 /* DictationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationController.swift; sourceTree = "<group>"; };
+		ACA3E4124ED794F05EF47506 /* CueSettingsCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueSettingsCards.swift; sourceTree = "<group>"; };
+		AD33C72FD88F2BC2DDE1A333 /* OnDeviceDrafter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceDrafter.swift; sourceTree = "<group>"; };
+		B3F18EDAC35B23B8A71C8D77 /* CueClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueClient.swift; sourceTree = "<group>"; };
+		B7575C70D84E27D4F64D30E0 /* KeyboardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewModel.swift; sourceTree = "<group>"; };
+		B84EA374A018CD960FFA2917 /* CadenceKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CadenceKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C98BDE58B492F0F59FDE1A1C /* LocalModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalModelStore.swift; sourceTree = "<group>"; };
+		CE401C9766479688B6F57EBC /* KeyboardRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardRootView.swift; sourceTree = "<group>"; };
+		CF66AC35D5F49FD39B382410 /* CadenceShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CadenceShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D62589F91269C9F8C59AECE3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E163DA1C88C33B44C030079A /* CueStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueStore.swift; sourceTree = "<group>"; };
+		F81E6E990E6F0B33932FC73E /* LocalModelCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalModelCatalog.swift; sourceTree = "<group>"; };
+		FA268E647273BE2B7A044BE7 /* CueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueApp.swift; sourceTree = "<group>"; };
+		FC2D37D56C688C325B7B8854 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		56B76F527BA1B0C195D380DB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA7DEBC92273F86FC09DB926 /* MLXLLM in Frameworks */,
+				A0B10965E26138F42C677BE1 /* MLXLMCommon in Frameworks */,
+				55CCEB3E7931A4F17935F67E /* Hub in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8AA6FEF72936DDCEA1F637D8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				91DBCC3D8D1D0446F8E6D1D0 /* WebKit.framework in Frameworks */,
+				79969F4FCF0FC27C4D0845D3 /* Speech.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3CF233C90A1669A3C8D6DA1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6FB23913FD967FF80EC95372 /* Vision.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		28AFF4D24BA4098F039B9CFD /* CueKeyboard */ = {
+			isa = PBXGroup;
+			children = (
+				AC5835992D78985DFA6D9DA6 /* DictationController.swift */,
+				CE401C9766479688B6F57EBC /* KeyboardRootView.swift */,
+				3289C122A5C3C4EA251CE82E /* KeyboardViewController.swift */,
+				B7575C70D84E27D4F64D30E0 /* KeyboardViewModel.swift */,
+			);
+			path = CueKeyboard;
+			sourceTree = "<group>";
+		};
+		56839933329A1910F0B8947A /* CueShare */ = {
+			isa = PBXGroup;
+			children = (
+				301EFDB9EA627A9F90B786DE /* ShareViewController.swift */,
+			);
+			path = CueShare;
+			sourceTree = "<group>";
+		};
+		6A9F1C3B6267176F20AE4B03 = {
+			isa = PBXGroup;
+			children = (
+				EDC6363BDD210AA5C5625E3D /* Cue */,
+				28AFF4D24BA4098F039B9CFD /* CueKeyboard */,
+				56839933329A1910F0B8947A /* CueShare */,
+				C6537590FF0355D3BBEE48F4 /* Shared */,
+				C3DBFD78E3E9557CDAFA6C63 /* Frameworks */,
+				ADFE63F9A7B11522B6C8E81A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		ADFE63F9A7B11522B6C8E81A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				2747B5C0BD75EFECA1D2569B /* Cadence.app */,
+				B84EA374A018CD960FFA2917 /* CadenceKeyboard.appex */,
+				CF66AC35D5F49FD39B382410 /* CadenceShare.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C3DBFD78E3E9557CDAFA6C63 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				780FC61D71964168618CFA58 /* Speech.framework */,
+				045009662B6A4D64BCCD5A7F /* Vision.framework */,
+				FC2D37D56C688C325B7B8854 /* WebKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		C6537590FF0355D3BBEE48F4 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				B3F18EDAC35B23B8A71C8D77 /* CueClient.swift */,
+				7D6FE77924A23171092DC09B /* CueHealth.swift */,
+				E163DA1C88C33B44C030079A /* CueStore.swift */,
+				4EF35AA2D6AA71609400A17A /* Models.swift */,
+				A1037A9D90DB9FE3B049ECA2 /* OCR.swift */,
+				AD33C72FD88F2BC2DDE1A333 /* OnDeviceDrafter.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		EDC6363BDD210AA5C5625E3D /* Cue */ = {
+			isa = PBXGroup;
+			children = (
+				D62589F91269C9F8C59AECE3 /* Assets.xcassets */,
+				77F9246C9432B2D6E2EB8386 /* CaptureScreenIntent.swift */,
+				FA268E647273BE2B7A044BE7 /* CueApp.swift */,
+				90CEA73A19BE62AFD3D03402 /* CueAppModel.swift */,
+				9F1ED1744BDB9D606E5B9727 /* CueOnboardingView.swift */,
+				8C81AA3FF8104B8541841CCB /* CueRootView.swift */,
+				ACA3E4124ED794F05EF47506 /* CueSettingsCards.swift */,
+				F81E6E990E6F0B33932FC73E /* LocalModelCatalog.swift */,
+				C98BDE58B492F0F59FDE1A1C /* LocalModelStore.swift */,
+				8BE16638F27B45E415D098C3 /* MLXLocalDrafter.swift */,
+			);
+			path = Cue;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1D9D0CF3C214130166213D80 /* Cadence */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07126B28B5B904C139BBD128 /* Build configuration list for PBXNativeTarget "Cadence" */;
+			buildPhases = (
+				1F5350DE3B53E65CAAF89D1D /* Sources */,
+				BFA5A0EE784FE6F59E5E0293 /* Resources */,
+				56B76F527BA1B0C195D380DB /* Frameworks */,
+				D57FF7F6BEE70DC10BCD928E /* Embed Foundation Extensions */,
+				A78017C55C806967C0DBE68D /* Add service key */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				22D5C98B048ACBBB75C38D95 /* PBXTargetDependency */,
+				61DC2C84AADB20572BDA1B3A /* PBXTargetDependency */,
+			);
+			name = Cadence;
+			packageProductDependencies = (
+				392AC9E3DEB811E7CA2B071C /* MLXLLM */,
+				A599B350C290092F977C17B4 /* MLXLMCommon */,
+				9435D35E4B2D8A43CE79BE60 /* Hub */,
+			);
+			productName = Cadence;
+			productReference = 2747B5C0BD75EFECA1D2569B /* Cadence.app */;
+			productType = "com.apple.product-type.application";
+		};
+		3770A16545DDFDD9EFA1CF6E /* CadenceKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C3C85C2ADAB27C615F2C05F /* Build configuration list for PBXNativeTarget "CadenceKeyboard" */;
+			buildPhases = (
+				6032D619FA6138164EA5B530 /* Sources */,
+				8AA6FEF72936DDCEA1F637D8 /* Frameworks */,
+				731EF6F91BBA4083DFB025F5 /* Add service key */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CadenceKeyboard;
+			packageProductDependencies = (
+			);
+			productName = CadenceKeyboard;
+			productReference = B84EA374A018CD960FFA2917 /* CadenceKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		8899611A55BFF06AF32501EF /* CadenceShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2B38D7991CC7CFE73066E054 /* Build configuration list for PBXNativeTarget "CadenceShare" */;
+			buildPhases = (
+				190DC2854B9016CB5EA6A225 /* Sources */,
+				C3CF233C90A1669A3C8D6DA1 /* Frameworks */,
+				7D6F96389B2E7E84187BDC1E /* Add service key */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CadenceShare;
+			packageProductDependencies = (
+			);
+			productName = CadenceShare;
+			productReference = CF66AC35D5F49FD39B382410 /* CadenceShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		9FA114BF81E88A4D01B65D31 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					1D9D0CF3C214130166213D80 = {
+						DevelopmentTeam = 8UNGW75363;
+						ProvisioningStyle = Automatic;
+					};
+					3770A16545DDFDD9EFA1CF6E = {
+						DevelopmentTeam = 8UNGW75363;
+						ProvisioningStyle = Automatic;
+					};
+					8899611A55BFF06AF32501EF = {
+						DevelopmentTeam = 8UNGW75363;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 6735F591880E2DF1BC393107 /* Build configuration list for PBXProject "Cadence" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 6A9F1C3B6267176F20AE4B03;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				37ED8E13AE67DE1CB348691B /* XCRemoteSwiftPackageReference "mlx-swift-examples" */,
+				78B8E1F252732674C7BAACC7 /* XCRemoteSwiftPackageReference "swift-transformers" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = ADFE63F9A7B11522B6C8E81A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1D9D0CF3C214130166213D80 /* Cadence */,
+				3770A16545DDFDD9EFA1CF6E /* CadenceKeyboard */,
+				8899611A55BFF06AF32501EF /* CadenceShare */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		BFA5A0EE784FE6F59E5E0293 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C622515EC71F4DD60A3C85C8 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		731EF6F91BBA4083DFB025F5 /* Add service key */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Add service key";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Copies the Cadence service key from this Mac's Keychain into the built\n# Info.plist, so the key is never in the repository. Never echo it.\nKEY=\"$(security find-generic-password -s cue-server-key -a cue -w 2>/dev/null || true)\"\nif [ -z \"$KEY\" ]; then\n  if [ \"$CONFIGURATION\" = \"Release\" ]; then\n    echo \"error: Keychain item cue-server-key (account cue) not found. The app cannot sign in without it.\"\n    exit 1\n  fi\n  echo \"warning: Keychain item cue-server-key not found. This build has no service key.\"\n  exit 0\nfi\nplutil -replace CadenceServerKey -string \"$KEY\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n";
+		};
+		7D6F96389B2E7E84187BDC1E /* Add service key */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Add service key";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Copies the Cadence service key from this Mac's Keychain into the built\n# Info.plist, so the key is never in the repository. Never echo it.\nKEY=\"$(security find-generic-password -s cue-server-key -a cue -w 2>/dev/null || true)\"\nif [ -z \"$KEY\" ]; then\n  if [ \"$CONFIGURATION\" = \"Release\" ]; then\n    echo \"error: Keychain item cue-server-key (account cue) not found. The app cannot sign in without it.\"\n    exit 1\n  fi\n  echo \"warning: Keychain item cue-server-key not found. This build has no service key.\"\n  exit 0\nfi\nplutil -replace CadenceServerKey -string \"$KEY\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n";
+		};
+		A78017C55C806967C0DBE68D /* Add service key */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Add service key";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Copies the Cadence service key from this Mac's Keychain into the built\n# Info.plist, so the key is never in the repository. Never echo it.\nKEY=\"$(security find-generic-password -s cue-server-key -a cue -w 2>/dev/null || true)\"\nif [ -z \"$KEY\" ]; then\n  if [ \"$CONFIGURATION\" = \"Release\" ]; then\n    echo \"error: Keychain item cue-server-key (account cue) not found. The app cannot sign in without it.\"\n    exit 1\n  fi\n  echo \"warning: Keychain item cue-server-key not found. This build has no service key.\"\n  exit 0\nfi\nplutil -replace CadenceServerKey -string \"$KEY\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		190DC2854B9016CB5EA6A225 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A093E2A01C2B7620D1DCE9E0 /* CueClient.swift in Sources */,
+				D5FE8B0917ED16722BEF6E2D /* CueHealth.swift in Sources */,
+				9F41AAF1984787733BB10CBC /* CueStore.swift in Sources */,
+				A0FEAF38A254CC0F251224D3 /* Models.swift in Sources */,
+				021603902EC4C300DBA39B81 /* OCR.swift in Sources */,
+				F9D76D5B2BC66335B0ED2DC4 /* OnDeviceDrafter.swift in Sources */,
+				AD576B5421E65E9AE10DADB2 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1F5350DE3B53E65CAAF89D1D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A46E281E6C769573AE25DAD7 /* CaptureScreenIntent.swift in Sources */,
+				DA5F3E44315D302F46894CF8 /* CueApp.swift in Sources */,
+				4F726536CD20CAD17C9660F7 /* CueAppModel.swift in Sources */,
+				4D14B9CB53406CA6894073E0 /* CueClient.swift in Sources */,
+				7ECFF1E88996D759DD5B0AB2 /* CueHealth.swift in Sources */,
+				10C11F26F717862F20D9C3AD /* CueOnboardingView.swift in Sources */,
+				BD81DE90284799E2E6CF6A87 /* CueRootView.swift in Sources */,
+				975139EBAA3A33A7F6CFE281 /* CueSettingsCards.swift in Sources */,
+				372CF198AE29F755B9E58EF9 /* CueStore.swift in Sources */,
+				D3F77CDDAE51F75232E62955 /* LocalModelCatalog.swift in Sources */,
+				9F872BD9144BFEC45FE9A970 /* LocalModelStore.swift in Sources */,
+				83DC47960BA651DA7DE63E81 /* MLXLocalDrafter.swift in Sources */,
+				25DA5F78DB81A01A2EFE22EE /* Models.swift in Sources */,
+				FDE69A50E2A3E3736BB9C73B /* OCR.swift in Sources */,
+				D9235922F577492AEF2C76F7 /* OnDeviceDrafter.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6032D619FA6138164EA5B530 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DDBCE999F3ABDD47A38748A8 /* CueClient.swift in Sources */,
+				D2906817DE68450FCB549143 /* CueHealth.swift in Sources */,
+				21950A3479DEC1CB565A053F /* CueStore.swift in Sources */,
+				1D11A30E3FEEDE4189886C10 /* DictationController.swift in Sources */,
+				D7AF65A1BBBE120501378DD1 /* KeyboardRootView.swift in Sources */,
+				CC498CBC51B8F8B0E52307F1 /* KeyboardViewController.swift in Sources */,
+				D88BAF5F68E968DE3011D271 /* KeyboardViewModel.swift in Sources */,
+				CA507228229AB7233FA9AFFD /* Models.swift in Sources */,
+				E45B0379A6FF5F04304C3A62 /* OCR.swift in Sources */,
+				E626D38008D70761BB451B77 /* OnDeviceDrafter.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		22D5C98B048ACBBB75C38D95 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3770A16545DDFDD9EFA1CF6E /* CadenceKeyboard */;
+			targetProxy = 3420F1E649F73B06D19DB451 /* PBXContainerItemProxy */;
+		};
+		61DC2C84AADB20572BDA1B3A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8899611A55BFF06AF32501EF /* CadenceShare */;
+			targetProxy = C7F5A7D31A4C6E49ADAF7C4D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0AC6D37A18265C6868E862C8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Cue.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = "Config/Cue-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.viktron.cadence;
+				PRODUCT_NAME = Cadence;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5428EB37A7FEE7B8A8B5186C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Cue.entitlements;
+				INFOPLIST_FILE = "Config/Share-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.viktron.cadence.share;
+				PRODUCT_NAME = CadenceShare;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		66FA57B5F57FFDBD1C1E8963 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Cue.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = "Config/Cue-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.viktron.cadence;
+				PRODUCT_NAME = Cadence;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		859853D7626382DBA7860348 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Cue.entitlements;
+				INFOPLIST_FILE = "Config/Share-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.viktron.cadence.share;
+				PRODUCT_NAME = CadenceShare;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		87A8475CFBFF913EB73A0A42 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Cue.entitlements;
+				INFOPLIST_FILE = "Config/Keyboard-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.viktron.cadence.keyboard;
+				PRODUCT_NAME = CadenceKeyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		9DBE9E0079A7DB194A03BF0C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 5;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 8UNGW75363;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.2.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B85E873C19686A506D7C60AE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Cue.entitlements;
+				INFOPLIST_FILE = "Config/Keyboard-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.viktron.cadence.keyboard;
+				PRODUCT_NAME = CadenceKeyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C78721ED836CA881972A504D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 5;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 8UNGW75363;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.2.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		07126B28B5B904C139BBD128 /* Build configuration list for PBXNativeTarget "Cadence" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0AC6D37A18265C6868E862C8 /* Debug */,
+				66FA57B5F57FFDBD1C1E8963 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		2B38D7991CC7CFE73066E054 /* Build configuration list for PBXNativeTarget "CadenceShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5428EB37A7FEE7B8A8B5186C /* Debug */,
+				859853D7626382DBA7860348 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5C3C85C2ADAB27C615F2C05F /* Build configuration list for PBXNativeTarget "CadenceKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				87A8475CFBFF913EB73A0A42 /* Debug */,
+				B85E873C19686A506D7C60AE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6735F591880E2DF1BC393107 /* Build configuration list for PBXProject "Cadence" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C78721ED836CA881972A504D /* Debug */,
+				9DBE9E0079A7DB194A03BF0C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		37ED8E13AE67DE1CB348691B /* XCRemoteSwiftPackageReference "mlx-swift-examples" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift-examples";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.25.0;
+			};
+		};
+		78B8E1F252732674C7BAACC7 /* XCRemoteSwiftPackageReference "swift-transformers" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/huggingface/swift-transformers";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		392AC9E3DEB811E7CA2B071C /* MLXLLM */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 37ED8E13AE67DE1CB348691B /* XCRemoteSwiftPackageReference "mlx-swift-examples" */;
+			productName = MLXLLM;
+		};
+		9435D35E4B2D8A43CE79BE60 /* Hub */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 78B8E1F252732674C7BAACC7 /* XCRemoteSwiftPackageReference "swift-transformers" */;
+			productName = Hub;
+		};
+		A599B350C290092F977C17B4 /* MLXLMCommon */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 37ED8E13AE67DE1CB348691B /* XCRemoteSwiftPackageReference "mlx-swift-examples" */;
+			productName = MLXLMCommon;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 9FA114BF81E88A4D01B65D31 /* Project object */;
+}

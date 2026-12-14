@@ -86,7 +86,7 @@ final class DictationController: NSObject {
         latestTranscript = ""
 
         guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
-            delegate?.dictationDidFail(self, message: "Allow Speech Recognition for Cue in Settings, then reopen the app once.")
+            delegate?.dictationDidFail(self, message: "Allow Speech Recognition for Cadence in Settings, then reopen the app once.")
             return
         }
 
@@ -96,7 +96,7 @@ final class DictationController: NSObject {
             try session.setActive(true, options: [])
         } catch {
             // Not fatal: WebKit may still capture. If it cannot, the page reports it.
-            NSLog("Cue: audio session: \(error.localizedDescription)")
+            NSLog("Cadence: audio session: \(error.localizedDescription)")
         }
 
         let request = SFSpeechAudioBufferRecognitionRequest()
@@ -284,7 +284,7 @@ final class DictationController: NSObject {
     window.cueStart = async function(){
       if (running) return;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        fail('This keyboard cannot open the microphone. Turn on Full Access for Cue in Settings.');
+        fail('This keyboard cannot open the microphone. Turn on Full Access for Cadence in Settings.');
         return;
       }
       try {

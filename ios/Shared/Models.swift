@@ -20,7 +20,7 @@ import Foundation
 enum CueProtocol {
     /// Mirrors `PROTOCOL_VERSION` in `server/app/models.py`.
     static let version = 1
-    static let appGroup = "group.com.vikashvardhan.cue"
+    static let appGroup = "group.com.viktron.cadence"
 }
 
 // MARK: - Enums
@@ -48,7 +48,7 @@ enum Style: String, Codable, CaseIterable, Identifiable, Sendable {
         case .formal: return "Complete sentences, no slang"
         case .casual: return "How you text a friend"
         case .flirty: return "Warm, a little playful"
-        case .auto: return "Let Cue pick one of each"
+        case .auto: return "Let Cadence pick one of each"
         }
     }
 
@@ -76,7 +76,7 @@ enum CueEngine: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .apple: return "On this iPhone"
         case .localModel: return "Downloaded model"
-        case .server: return "Your Cue server"
+        case .server: return "Cadence service"
         }
     }
 
@@ -478,12 +478,15 @@ struct VisionRequest: Codable, Sendable {
     var imageB64: String?
     var appHint: String?
     var ocrText: String?
+    /// Asks the service to write replies in the same request as the read.
+    var draft: DraftRequest?
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
         case imageB64 = "image_b64"
         case appHint = "app_hint"
         case ocrText = "ocr_text"
+        case draft
     }
 }
 
@@ -581,12 +584,13 @@ struct VisionResponse: Codable, Sendable {
     let screenText: String
     let redactions: [String]
     let engine: String
+    let drafted: DraftResponse?
 
     enum CodingKeys: String, CodingKey {
         case protocolVersion = "protocol_version"
         case understanding
         case screenText = "screen_text"
-        case redactions, engine
+        case redactions, engine, drafted
     }
 
     init(from decoder: Decoder) throws {
@@ -596,6 +600,7 @@ struct VisionResponse: Codable, Sendable {
         screenText = try c.decodeIfPresent(String.self, forKey: .screenText) ?? ""
         redactions = try c.decodeIfPresent([String].self, forKey: .redactions) ?? []
         engine = try c.decodeIfPresent(String.self, forKey: .engine) ?? "ocr"
+        drafted = try? c.decodeIfPresent(DraftResponse.self, forKey: .drafted)
     }
 }
 
@@ -746,6 +751,11 @@ struct ScreenCapture: Codable, Sendable {
     /// The tone used to pre-draft `variants`, so the keyboard can tell if the
     /// user switched tones afterward.
     var draftedStyle: Style?
+    /// The text the phone read from the screenshot, kept to spot a second
+    /// capture of the same screen.
+    var ocr: String?
+    /// Replies the service wrote in the same request as the read, in `draftedStyle`.
+    var drafted: DraftResponse?
 
     init(
         appHint: String?,
@@ -754,7 +764,8 @@ struct ScreenCapture: Codable, Sendable {
         engine: String,
         createdAt: Date = Date(),
         variants: [Variant]? = nil,
-        draftedStyle: Style? = nil
+        draftedStyle: Style? = nil,
+        ocr: String? = nil
     ) {
         self.appHint = appHint
         self.text = text
@@ -763,6 +774,7 @@ struct ScreenCapture: Codable, Sendable {
         self.createdAt = createdAt
         self.variants = variants
         self.draftedStyle = draftedStyle
+        self.ocr = ocr
     }
 
     /// The keyboard skips a capture older than this. A stale screenshot produces

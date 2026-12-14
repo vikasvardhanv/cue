@@ -17,7 +17,9 @@ class Settings(BaseSettings):
     # "local" is any OpenAI-compatible server on LLM_BASE_URL (mlx_lm.server,
     # llama.cpp, Ollama, LM Studio). It needs no cloud key.
     llm_provider: str = "none"
-    llm_model: str = "gpt-4.1-mini"
+    # Haiku 5.5 serves every server-side model call: reply drafts, the Speak
+    # agent with its calendar, mail and app tools, and screenshot reading.
+    llm_model: str = "claude-haiku-5-5"
     llm_base_url: str | None = None
     openai_api_key: str | None = None
     anthropic_api_key: str | None = None
@@ -33,6 +35,10 @@ class Settings(BaseSettings):
     # the thread so replies know who is sending and who you are replying to.
     # Set CUE_USER_NAME=YourName in .env or the environment.
     user_name: str | None = None
+
+    # Model calls one user may make per calendar month (UTC). Counted in
+    # Postgres when DATABASE_URL is set. Past the cap the server answers 429.
+    cue_monthly_model_cap: int = 2000
 
     mem0_api_key: str | None = None
     # Postgres for users, contacts, facts and the request log. Wins over Mem0.

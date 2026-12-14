@@ -11,130 +11,191 @@ import SwiftUI
 import UIKit
 import Contacts
 
-// MARK: - Keyboard
+// MARK: - Setup
 
-struct KeyboardCard: View {
-
-    @EnvironmentObject private var model: CueAppModel
+/// One checked line of setup: done, not done, or not known yet.
+struct SetupRow: View {
+    let title: String
+    let done: Bool?
+    let detail: String
 
     var body: some View {
-        CueCard("Keyboard", subtitle: "iOS only lets a keyboard be added from Settings. Cue cannot do this step for you.") {
-            status
-            fullAccessStatus
-            Button {
-                guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-                UIApplication.shared.open(url)
-            } label: {
-                Label("Open Settings", systemImage: "arrow.up.forward.app")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-
-            Text("Settings → General → Keyboard → Keyboards → Add New Keyboard → Cue. Then tap Cue and turn on **Allow Full Access** — without it the keyboard cannot reach the network or the microphone.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// The keyboard reports Full Access when it opens. Without it Cue cannot
-    /// reach the server, the microphone or the screenshot.
-    @ViewBuilder
-    private var fullAccessStatus: some View {
-        switch model.store.keyboardFullAccess {
-        case .some(true):
-            CueStatusLine(symbol: "checkmark.seal.fill", tint: .green,
-                          text: "Full Access is on.")
-        case .some(false):
-            CueStatusLine(symbol: "exclamationmark.triangle.fill", tint: .orange,
-                          text: "Full Access is off. Turn it on for Cue: Settings → General → Keyboard → Keyboards → Cue → Allow Full Access.")
-        case .none:
-            CueStatusLine(symbol: "questionmark.circle", tint: .secondary,
-                          text: "Full Access not checked yet. Switch to Cue in any text field once.")
-        }
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        switch model.keyboardStatus {
-        case .enabled:
-            CueStatusLine(symbol: "checkmark.seal.fill", tint: .green,
-                          text: "Cue is in your keyboard list.")
-        case .missing:
-            CueStatusLine(symbol: "exclamationmark.triangle.fill", tint: .orange,
-                          text: "Cue is not in your keyboard list yet.")
-        case .unknown:
-            CueStatusLine(symbol: "questionmark.circle", tint: .secondary,
-                          text: "iOS does not report the keyboard list to apps, so check Settings to be sure.")
-        }
-        }
-    }
-
-    // MARK: - Microphone & dictation
-
-    /// Speech Recognition and microphone are system permissions that a keyboard
-    /// extension cannot request on its own. This card reports the status and
-    /// sends the user to system Settings where they can actually grant them.
-    struct SpeechCard: View {
-
-        @EnvironmentObject private var model: CueAppModel
-
-        var body: some View {
-            CueCard("Microphone & dictation",
-                    subtitle: "Tap the mic key inside the keyboard to write what you say straight into the text field.") {
-                status
-                HStack(spacing: 10) {
-                    if model.speechRecognitionAuthorized {
-                        Button {
-                            model.openSystemSettings()
-                        } label: {
-                            Label("Open Settings", systemImage: "arrow.up.forward.app")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                    } else {
-                        Button {
-                            model.requestSpeechAuthorization()
-                        } label: {
-                            Label("Grant permission", systemImage: "mic.fill")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                    }
-
-                    Button {
-                        model.refreshSpeechStatus()
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-
-                Text("Cue needs two things: (1) **Allow Full Access** for the keyboard — Settings → General → Keyboard → Keyboards → Cue → Allow Full Access, and (2) **Speech Recognition** — Settings → Privacy & Security → Speech Recognition → Cue. Audio is processed on-device with SFSpeechRecognizer; nothing is recorded or sent anywhere.")
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: done == true ? "checkmark.circle.fill" : (done == false ? "exclamationmark.circle.fill" : "questionmark.circle"))
+                .foregroundStyle(done == true ? Color.green : (done == false ? Color.orange : Color.secondary))
+                .accessibilityLabel(done == true ? "Done" : (done == false ? "Needs action" : "Not confirmed"))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.medium))
+                Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
 
-        @ViewBuilder
-        private var status: some View {
-            if model.speechRecognitionAuthorized {
-                CueStatusLine(symbol: "checkmark.seal.fill", tint: .green,
-                              text: "Speech recognition is allowed — the mic key is ready.")
-            } else {
-                CueStatusLine(symbol: "mic.slash", tint: .orange,
-                              text: "Speech recognition is not allowed yet. Tap Open Settings to grant it.")
+/// Keyboard and Full Access, read from what iOS and the keyboard report.
+struct KeyboardSetupRows: View {
+    @EnvironmentObject private var model: CueAppModel
+
+    var body: some View {
+        let added: Bool? = model.keyboardStatus == .enabled ? true : (model.keyboardStatus == .missing ? false : nil)
+        SetupRow(
+            title: "Keyboard",
+            done: added,
+            detail: added == true
+                ? "Cadence is in your keyboard list."
+                : "In Settings, open General, Keyboard, Keyboards, Add New Keyboard, then pick Cadence."
+        )
+        let access = model.store.keyboardFullAccess
+        SetupRow(
+            title: "Full Access",
+            done: access,
+            detail: access == true
+                ? "On. The keyboard can write replies and hear you."
+                : (access == false
+                    ? "Off. In Settings, open General, Keyboard, Keyboards, Cadence, then turn on Allow Full Access."
+                    : "Open the Cadence keyboard in any text field once so it can confirm this.")
+        )
+    }
+}
+
+/// Microphone and speech recognition, with the button that asks for them. The
+/// keyboard cannot show these prompts, so the app does.
+struct VoiceSetupRows: View {
+    @EnvironmentObject private var model: CueAppModel
+
+    var body: some View {
+        SetupRow(
+            title: "Microphone",
+            done: model.microphoneAuthorized,
+            detail: model.microphoneAuthorized ? "Allowed." : "Needed for Speak and dictation."
+        )
+        SetupRow(
+            title: "Speech recognition",
+            done: model.speechRecognitionAuthorized,
+            detail: model.speechRecognitionAuthorized ? "Allowed." : "Turns what you say into text."
+        )
+        if model.canAskForVoice {
+            Button("Allow microphone and speech") { model.requestVoicePermissions() }
+                .buttonStyle(.borderedProminent)
+        } else if !(model.microphoneAuthorized && model.speechRecognitionAuthorized) {
+            Text("iOS asks only once. Turn on Microphone and Speech Recognition for Cadence in Settings.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open Settings") { model.openSystemSettings() }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+struct SetupCard: View {
+    @EnvironmentObject private var model: CueAppModel
+
+    var body: some View {
+        CueCard("Setup", subtitle: "Cadence checks these each time you open the app.") {
+            KeyboardSetupRows()
+            if model.keyboardStatus != .enabled || model.store.keyboardFullAccess != true {
+                Button("Open Settings") { model.openSystemSettings() }
+                    .buttonStyle(.bordered)
             }
+            Divider()
+            VoiceSetupRows()
+            Divider()
+            LiveCheckRows()
+        }
+    }
+}
+
+/// What is working right now: the service, the last capture, connected accounts.
+struct LiveCheckRows: View {
+    @EnvironmentObject private var model: CueAppModel
+
+    var body: some View {
+        switch model.connection {
+        case .online:
+            SetupRow(title: "Cadence service", done: true, detail: "Reachable.")
+        case .offline(let reason):
+            SetupRow(title: "Cadence service", done: false, detail: reason)
+        case .checking, .unknown:
+            SetupRow(title: "Cadence service", done: nil, detail: "Checking.")
+        }
+        if let capture = model.capture {
+            SetupRow(
+                title: "Last capture",
+                done: true,
+                detail: "\(capture.createdAt.formatted(.relative(presentation: .named))), \(capture.text.count) characters read"
+                    + (capture.drafted == nil ? "." : ", replies ready.")
+            )
+        } else {
+            SetupRow(title: "Last capture", done: nil, detail: "None yet. Capture a chat to test it.")
+        }
+        account("Gmail", "gmail")
+        account("Calendar", "googlecalendar")
+        SetupRow(
+            title: "Read answers aloud",
+            done: model.speakReplies ? true : nil,
+            detail: model.speakReplies ? "On. Speak answers are read out." : "Off. Turn it on under Speak below."
+        )
+        Button("Check again") { Task { await model.checkServer(); await model.refreshConnections() } }
+            .buttonStyle(.bordered)
+    }
+
+    private func account(_ name: String, _ toolkit: String) -> some View {
+        let on = model.connectedApps.contains(toolkit)
+        return SetupRow(
+            title: name,
+            done: on ? true : nil,
+            detail: on ? "Connected. Speak can read and send with it." : "Not connected. Optional."
+        )
+    }
+}
+
+// MARK: - Capture guide
+
+struct CaptureGuideCard: View {
+    var body: some View {
+        CueCard("Capture the screen", subtitle: "Cadence reads the chat on screen, then the keyboard offers replies to it.") {
+            guide("Share a screenshot", [
+                "Take a screenshot and tap its thumbnail.",
+                "Tap Share, then Cadence.",
+                "Go back to the chat and open the keyboard.",
+            ])
+            Divider()
+            guide("Double tap the back of your phone", [
+                "Tap Add the shortcut below, then Add Shortcut. If that fails, make one in the Shortcuts app with two actions: Take Screenshot, then Capture Screen with Cadence.",
+                "In Settings, open Accessibility, Touch, Back Tap, Double Tap, and pick Cadence Capture. iOS does not let an app set this for you.",
+                "Double tap the back of your phone in any chat. The screenshot is not saved to Photos.",
+            ])
+            Button("Add the shortcut") { UIApplication.shared.open(Self.shortcutLink) }
+                .buttonStyle(.borderedProminent)
         }
     }
 
-    // MARK: - Server
+    /// The signed shortcut file in the public repository, handed to the Shortcuts app.
+    private static let shortcutLink = URL(string: "shortcuts://import-shortcut?url=https://raw.githubusercontent.com/vikasvardhanv/cue/main/shortcut/cadence-capture.shortcut&name=Cadence%20Capture")!
+
+    private func guide(_ title: String, _ steps: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.subheadline.weight(.medium))
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(index + 1).")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text(step)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Debug builds only: server, models, preview
 
 struct ServerCard: View {
 
@@ -218,57 +279,6 @@ struct ServerCard: View {
     }
 }
 
-// MARK: - Style
-
-struct StyleCard: View {
-
-    @EnvironmentObject private var model: CueAppModel
-
-    var body: some View {
-        CueCard("Default tone", subtitle: "The keyboard starts on this. You can still switch tone per message.") {
-            Picker("Tone", selection: $model.style) {
-                ForEach(Style.allCases) { style in
-                    Text(style.label).tag(style)
-                }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: model.style) { _, _ in
-                model.persist()
-            }
-
-            Text(model.style.hint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Toggle(isOn: $model.proactiveEnabled) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Suggest things before I ask")
-                    Text("Uses your Mail and Calendar hints to offer a reminder or a reply.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .onChange(of: model.proactiveEnabled) { _, _ in
-                model.persist()
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("App hint")
-                    .font(.subheadline.weight(.medium))
-                TextField("e.g. Gmail, Slack, Messages", text: $model.appHint)
-                    .textFieldStyle(.roundedBorder)
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-                    .onSubmit { model.persist() }
-                Text("iOS never tells a keyboard which app it is in. This label nudges the tone and only affects wording, never permissions.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
 // MARK: - Tones per contact
 
 /// Saves a tone against a person from Contacts. The keyboard cannot read the
@@ -283,9 +293,9 @@ struct ContactsToneCard: View {
 
     var body: some View {
         CueCard("Tones per contact",
-                subtitle: "Save a tone for people you text often. Cue sees their name in the conversation and switches automatically.") {
+                subtitle: "Save a tone for people you text often. Cadence sees their name in the conversation and switches automatically.") {
             if saved.isEmpty {
-                Text("No one saved yet. Pick a few people and Cue will use their tone without you choosing it each time.")
+                Text("No one saved yet. Pick a few people and Cadence will use their tone without you choosing it each time.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -385,7 +395,7 @@ private struct ContactTonePicker: View {
                     ContentUnavailableView {
                         Label("Contacts is off", systemImage: "person.crop.circle.badge.xmark")
                     } description: {
-                        Text("Allow Cue to read Contacts in Settings, then come back. Cue only reads names to match them to a tone.")
+                        Text("Allow Cadence to read Contacts in Settings, then come back. Cadence only reads names to match them to a tone.")
                     } actions: {
                         Button("Open Settings") {
                             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
@@ -530,41 +540,6 @@ private enum ContactBook {
     }
 }
 
-// MARK: - Screenshot shortcut
-
-/// One tap to add the shortcut that takes a screenshot and sends it to Cue.
-/// Shortcuts can only be added by an iCloud link, so the card shows the manual
-/// steps until `CueStore.screenshotShortcutURL` is set.
-struct ShortcutCard: View {
-
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        CueCard("Screenshot shortcut", subtitle: "Back Tap runs a shortcut that takes a screenshot and gives it to Cue. Cue cannot read the screen without it.") {
-            if let url = CueStore.screenshotShortcutURL {
-                Button {
-                    openURL(url)
-                } label: {
-                    Label("Add the Cue shortcut", systemImage: "plus.circle")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                Text("Shortcuts opens. Tap Add Shortcut. Then Settings → Accessibility → Touch → Back Tap → Double Tap → Cue Screenshot.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Make it once in the Shortcuts app:")
-                    .font(.subheadline.weight(.medium))
-                Text("1. Tap + → Add Action → Take Screenshot.\n2. Add Action → Capture Screen with Cue (the Screenshot field takes the Screenshot from step 1).\n3. Name it Cue Screenshot.\n4. Settings → Accessibility → Touch → Back Tap → Double Tap → Cue Screenshot.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
 // MARK: - Local MLX models
 
 struct LocalModelsCard: View {
@@ -623,7 +598,7 @@ struct LocalModelsCard: View {
                 )
             }
 
-            Text("Downloaded MLX models run directly in the Cue app with zero outside connectivity. Inside the system keyboard extension, iOS caps memory at ~40 MB, so the keyboard uses Apple on-device drafting.")
+            Text("Downloaded MLX models run directly in the Cadence app with zero outside connectivity. Inside the system keyboard extension, iOS caps memory at ~40 MB, so the keyboard uses Apple on-device drafting.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -676,7 +651,7 @@ struct LocalModelsCard: View {
             CueStatusLine(
                 symbol: "desktopcomputer",
                 tint: .secondary,
-                text: "Using your Cue server below."
+                text: "Using your Cadence server below."
             )
         }
     }
@@ -904,7 +879,7 @@ struct PreviewCard: View {
             CueStatusLine(
                 symbol: "desktopcomputer",
                 tint: .secondary,
-                text: "Replies will be drafted by your Cue server."
+                text: "Replies will be drafted by your Cadence server."
             )
         }
     }
@@ -930,115 +905,6 @@ struct PreviewCard: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
-        }
-    }
-}
-
-// MARK: - Last capture
-
-struct CaptureCard: View {
-
-    @EnvironmentObject private var model: CueAppModel
-
-    var body: some View {
-        CueCard("Last capture", subtitle: "What the keyboard will read. Replaced on every capture.") {
-            if let capture = model.capture {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(capture.text)
-                        .font(.callout)
-                        .lineLimit(8)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: 6) {
-                        Text(capture.engine)
-                        Text("·")
-                        Text(capture.createdAt.formatted(date: .omitted, time: .standard))
-                        if !capture.redactions.isEmpty {
-                            Text("·")
-                            Text(capture.redactions.joined(separator: ", "))
-                        }
-                        Spacer(minLength: 0)
-                        if capture.isFresh {
-                            Text("fresh")
-                                .foregroundStyle(.green)
-                        } else {
-                            Text("stale")
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.secondary)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(.tertiarySystemGroupedBackground))
-                )
-            } else {
-                Text("Nothing captured yet. Take a screenshot and share it to Cue, or set up the Back Tap shortcut below.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 12) {
-                Button("Reload", systemImage: "arrow.clockwise") { model.reloadCapture() }
-                Button("Discard", systemImage: "trash", role: .destructive) { model.clearCapture() }
-                    .disabled(model.capture == nil)
-                Spacer(minLength: 0)
-            }
-            .buttonStyle(.bordered)
-            .font(.callout)
-        }
-    }
-}
-
-// MARK: - The capture path
-
-struct BackTapCard: View {
-
-    var body: some View {
-        CueCard("Capture the screen", subtitle: "A keyboard cannot see the app it sits in, so the screen is read just before you type. Two ways — the first needs no setup.") {
-            heading("No shortcut needed")
-
-            step(1, "Take a normal screenshot (Side + Volume Up).")
-            step(2, "Tap the thumbnail, then tap **Share**.")
-            step(3, "Pick **Cue** in the share sheet. It reads the screen and keeps the text for the keyboard.")
-
-            Divider()
-                .padding(.vertical, 4)
-
-            heading("One double-tap with a shortcut")
-
-            step(1, "Shortcuts → **+** → search **Cue** → **Apps → Cue → Capture Screen with Cue**.")
-            step(2, "Add **Take Screenshot** above it, and set the Cue action's **Screenshot** field to the output of *Take Screenshot*.")
-            step(3, "Settings → Accessibility → Touch → Back Tap → Double Tap → **Shortcuts** → the shortcut you just made.")
-            step(4, "Double-tap the back of the phone anywhere, then tap into any text field. The replies are already in the keyboard bar.")
-
-            Text("The action is called **Capture Screen with Cue**. You do not need **Save to Recents** — the screenshot goes straight into Cue.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.top, 2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func heading(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(number)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(Color(.tertiarySystemGroupedBackground)))
-            Text(.init(text))
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

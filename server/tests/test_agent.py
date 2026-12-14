@@ -160,9 +160,9 @@ async def test_a_dead_model_falls_back_and_says_so(tmp_path):
         model=FunctionModel(explode),
         **_deps(tmp_path),
     )
-    assert res.engine == "heuristic-fallback"
-    assert res.text
-    assert "No model" in res.say
+    assert res.engine == "model-failed"
+    assert res.text == ""
+    assert "could not answer" in res.say
 
 
 def test_agent_endpoint_without_a_model_or_a_screen_does_not_invent_text(client):

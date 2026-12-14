@@ -1,94 +1,125 @@
-"""Benchmark LLM models for response speed to pick the best for fast drafting.
+"""Benchmark drafting models served by an Ollama server, for the Cadence keyboard.
 
-Runs each candidate model against the same drafting prompt and reports
-time-to-first-token and full-completion latency. Writes results to
-benchmark_models.json so the deployment can switch to the fastest model.
+For each model it runs the same drafting prompts, then reports:
+  - first call time (includes loading the model into memory),
+  - warm median total seconds per reply,
+  - generated tokens per second,
+  - a format check: non-empty, one to three short lines, no preamble, no
+    leftover reasoning tags.
 
-Usage:
+The format check is a heuristic. Read the saved samples before you pick a model.
 
-    python3 server/benchmark_models.py
+Usage (run it through envcrypt if the base URL lives in an encrypted file):
 
-Requires an LLM provider configured (OPENAI_API_KEY etc.) or a local
-OpenAI-compatible server at LLM_BASE_URL. Models not reachable are skipped
-and recorded as unavailable rather than failing the whole run.
+    python3 benchmark_models.py --base-url http://<host>:11434 \
+        --models qwen3.6:35b-a3b,qwen3-coder:latest \
+        --out /path/to/results.json
+
+Models that do not answer are recorded as unavailable and the run goes on.
 """
 
 from __future__ import annotations
 
-import asyncio
+import argparse
 import json
-import os
-import sys
+import re
+import statistics
 import time
-from pathlib import Path
+import urllib.error
+import urllib.request
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+SYSTEM = (
+    "You are the user's keyboard. Write only the text they should send, in a "
+    "natural tone. No quotes, no preamble, no explanation. Three short lines at most."
+)
 
-from app.config import get_settings
-from app.deps import reset_deps, get_model
+PROMPTS = [
+    ("Priya: Can we meet Thursday at 3pm?", "Say I am free Thursday at 3pm, casual."),
+    ("Tom: Did you send the contract?", "Say not yet, I will send it tonight, formal."),
+    ("Mum: Are you eating properly?", "Reassure her warmly in two lines."),
+    ("Recruiter: Are you open to a call next week?", "Say yes, propose Tuesday or Wednesday, professional."),
+    ("Friend: Party on Saturday, you coming?", "Say I cannot make it, sorry, suggest coffee next week."),
+]
 
-PROMPT = """Draft three short replies (formal / casual / flirty) to this message,
-one per line, under 20 words each:
-
-Priya: Can we meet Thursday at 3pm?"""
+_THINK = re.compile(r"<think>|</think>", re.I)
+_PREAMBLE = re.compile(r"^\s*(sure|certainly|here are|here is|of course)\b", re.I)
 
 
-def _timed_invoke(model, prompt: str):
-    """Return (seconds, first_token_seconds, text) for one invoke."""
+def _generate(base_url: str, model: str, screen: str, instruction: str, timeout: float) -> dict:
+    body = {
+        "model": model,
+        "system": SYSTEM,
+        "prompt": f"Message on screen:\n{screen}\n\nInstruction:\n{instruction}",
+        "stream": False,
+        "think": False,
+        "options": {"temperature": 0.4, "num_predict": 160},
+    }
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/api/generate",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+    )
     start = time.perf_counter()
-    first_token = None
-    chunks = []
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read())
+    elapsed = time.perf_counter() - start
+    tokens = data.get("eval_count") or 0
+    eval_seconds = (data.get("eval_duration") or 0) / 1e9
+    return {
+        "text": (data.get("response") or "").strip(),
+        "seconds": elapsed,
+        "tokens_per_second": (tokens / eval_seconds) if eval_seconds else None,
+    }
+
+
+def _format_ok(text: str) -> bool:
+    if not text or _THINK.search(text) or _PREAMBLE.search(text):
+        return False
+    lines = [line for line in text.splitlines() if line.strip()]
+    return 1 <= len(lines) <= 3 and all(len(line.split()) <= 30 for line in lines)
+
+
+def benchmark(base_url: str, model: str, timeout: float) -> dict:
+    runs = []
     try:
-        stream = model.stream(prompt)
-        for chunk in stream:
-            if first_token is None:
-                first_token = time.perf_counter() - start
-            chunks.append(chunk)
-        text = "".join(chunks)
-    except Exception as exc:  # provider may not stream; fall back to non-stream
-        text = model.invoke(prompt)
-        first_token = time.perf_counter() - start
-    total = time.perf_counter() - start
-    return total, first_token, text
+        for screen, instruction in PROMPTS:
+            runs.append(_generate(base_url, model, screen, instruction, timeout))
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        return {"model": model, "available": False, "error": str(exc)[:200]}
+
+    warm = [r["seconds"] for r in runs[1:]]
+    speeds = [r["tokens_per_second"] for r in runs if r["tokens_per_second"]]
+    passed = sum(_format_ok(r["text"]) for r in runs)
+    return {
+        "model": model,
+        "available": True,
+        "first_call_seconds": round(runs[0]["seconds"], 2),
+        "warm_median_seconds": round(statistics.median(warm), 2) if warm else None,
+        "tokens_per_second_median": round(statistics.median(speeds), 1) if speeds else None,
+        "format_pass": f"{passed}/{len(runs)}",
+        "samples": [{"prompt": p[0], "reply": r["text"][:300]} for p, r in zip(PROMPTS, runs)],
+    }
 
 
-async def main() -> None:
-    settings = get_settings()
-    reset_deps()  # pick up current env
-    model = get_model()
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base-url", required=True, help="Ollama server, e.g. http://host:11434")
+    parser.add_argument("--models", required=True, help="Comma-separated model tags")
+    parser.add_argument("--out", required=True, help="Where to write the JSON results")
+    parser.add_argument("--timeout", type=float, default=300.0)
+    args = parser.parse_args()
 
-    if model is None:
-        print("No LLM provider configured. Set OPENAI_API_KEY (or LLM_PROVIDER=local + LLM_BASE_URL).")
-        print("Falling back to heuristic engine timing only.")
-        results = {
-            "configured": "none",
-            "models": [],
-            "fastest": "heuristic (local, no network)",
-            "note": "No LLM configured — drafting runs instantly on-device heuristic.",
-        }
-    else:
-        print(f"Benchmarking configured model: {settings.model_ref}")
-        total, first_token, text = _timed_invoke(model, PROMPT)
-        results = {
-            "configured": settings.model_ref,
-            "models": [
-                {
-                    "model": settings.llm_model,
-                    "provider": settings.llm_provider,
-                    "total_seconds": round(total, 3),
-                    "first_token_seconds": round(first_token, 3) if first_token else None,
-                    "chars": len(text),
-                    "sample": text[:120].replace("\n", " | "),
-                }
-            ],
-            "fastest": settings.model_ref,
-        }
+    results = []
+    for model in [m.strip() for m in args.models.split(",") if m.strip()]:
+        print(f"benchmarking {model} ...", flush=True)
+        result = benchmark(args.base_url, model, args.timeout)
+        print(json.dumps({k: v for k, v in result.items() if k != "samples"}), flush=True)
+        results.append(result)
 
-    out = Path("benchmark_models.json")
-    out.write_text(json.dumps(results, indent=2))
-    print(f"\nWrote {out}")
-    print(json.dumps(results, indent=2))
+    with open(args.out, "w") as fh:
+        json.dump(results, fh, indent=2)
+    print(f"wrote {args.out}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

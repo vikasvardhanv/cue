@@ -15,10 +15,10 @@ import UIKit
 
 struct CaptureScreenIntent: AppIntent {
 
-    static var title: LocalizedStringResource = "Capture Screen with Cue"
+    static var title: LocalizedStringResource = "Capture Screen with Cadence"
 
     static var description = IntentDescription(
-        "Reads the current screen and leaves the text for the Cue keyboard, so replies are ready before you start typing.",
+        "Reads the current screen and leaves the text for the Cadence keyboard, so replies are ready before you start typing.",
         categoryName: "Capture"
     )
 
@@ -31,11 +31,9 @@ struct CaptureScreenIntent: AppIntent {
     var screenshot: IntentFile?
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         guard let file = screenshot, let image = UIImage(data: file.data) else {
-            return .result(dialog: IntentDialog(
-                "Cue needs the screenshot. In Shortcuts, add Take Screenshot and put it before Capture Screen with Cue, then set Cue's Screenshot field to Take Screenshot's output. Or take a screenshot and share it to Cue."
-            ))
+            throw CaptureProblem(message: "Cadence needs the screenshot. In Shortcuts, add Take Screenshot and put it before Capture Screen with Cadence, then set Cadence's Screenshot field to Take Screenshot's output. Or take a screenshot and share it to Cadence.")
         }
 
         let store = CueStore.shared
@@ -44,9 +42,7 @@ struct CaptureScreenIntent: AppIntent {
         let trimmed = onDeviceText.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard trimmed.count >= 8 else {
-            return .result(dialog: IntentDialog(
-                "Cue could not find text on that screen. A photo or a video has nothing to reply to."
-            ))
+            throw CaptureProblem(message: "Cadence could not find text on that screen. A photo or a video has nothing to reply to.")
         }
 
         // Honor the selected engine strictly so local modes never touch the network.
@@ -58,9 +54,7 @@ struct CaptureScreenIntent: AppIntent {
                 store.saveCapture(
                     ScreenCapture(appHint: appHint, text: trimmed, redactions: [], engine: "device")
                 )
-                return .result(dialog: IntentDialog(
-                    "Cue read the screen, but \(chosen.name) is not downloaded yet. Open Cue to download it."
-                ))
+                throw CaptureProblem(message: "Cadence read the screen, but \(chosen.name) is not downloaded yet. Open Cadence to download it.")
             }
 
             let resolvedStyle = store.resolvedStyle(for: trimmed, fallback: store.style)
@@ -91,60 +85,65 @@ struct CaptureScreenIntent: AppIntent {
                         draftedStyle: resolvedStyle
                     )
                 )
-                return .result(dialog: IntentDialog(
-                    "Cue drafted \(result.variants.count) replies locally with \(result.engine). Open the keyboard to pick one."
-                ))
+                return .result()
             } catch {
-                NSLog("[Cue] local MLX draft during Back Tap failed: %@", error.localizedDescription)
+                NSLog("[Cadence] local MLX draft during Back Tap failed: %@", error.localizedDescription)
                 store.saveCapture(
                     ScreenCapture(appHint: appHint, text: trimmed, redactions: [], engine: "device")
                 )
-                return .result(dialog: IntentDialog(
-                    "Cue read the screen locally, but \(chosen.name) could not draft replies right now."
-                ))
+                throw CaptureProblem(message: "Cadence read the screen locally, but \(chosen.name) could not draft replies right now.")
             }
 
         case .apple:
             store.saveCapture(
                 ScreenCapture(appHint: appHint, text: trimmed, redactions: [], engine: "device")
             )
-            return .result(dialog: IntentDialog(
-                "Cue read the screen on-device. Open the keyboard to pick a reply."
-            ))
+            return .result()
 
         case .server:
+            if let same = store.repeatedCapture(ocr: trimmed) {
+                store.saveCapture(same)
+                return .result()
+            }
             var request = VisionRequest()
             request.userID = store.userID
             request.appHint = appHint
             request.ocrText = trimmed
+            // The image tells the model which bubbles are the user's own.
+            request.imageB64 = ScreenOCR.jpegBase64(from: image)
+            let draftRequest = store.captureDraftRequest(ocr: trimmed)
+            request.draft = draftRequest
 
             do {
                 let response = try await CueClient.shared.vision(request)
-                store.saveCapture(
-                    ScreenCapture(
-                        appHint: appHint,
-                        text: response.screenText,
-                        redactions: response.redactions,
-                        engine: response.engine
-                    )
+                var capture = ScreenCapture(
+                    appHint: appHint,
+                    text: response.screenText,
+                    redactions: response.redactions,
+                    engine: response.engine,
+                    ocr: trimmed
                 )
-                return .result(dialog: IntentDialog(
-                    response.redactions.isEmpty
-                        ? "Cue read the screen. Open the keyboard to pick a reply."
-                        : "Cue read the screen and hid \(response.redactions.count) private detail(s). Open the keyboard to pick a reply."
-                ))
+                capture.drafted = response.drafted
+                capture.draftedStyle = draftRequest.style
+                store.saveCapture(capture)
+                return .result()
             } catch {
                 // The server may be down or the key wrong. Keep the on-device read so
                 // the keyboard can still draft locally instead of doing nothing.
                 store.saveCapture(
                     ScreenCapture(appHint: appHint, text: trimmed, redactions: [], engine: "device")
                 )
-                return .result(dialog: IntentDialog(
-                    "Server unreachable, so Cue kept the on-device read. The keyboard can still draft from it."
-                ))
+                return .result()
             }
         }
     }
+}
+
+/// Shown by Shortcuts when a capture cannot go on. A capture that worked says
+/// nothing: the reply shows up in the keyboard.
+struct CaptureProblem: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }
 
 // MARK: - Shortcuts

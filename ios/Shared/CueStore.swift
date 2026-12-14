@@ -109,6 +109,7 @@ final class CueStore {
         static let userID = "cue.userID"
         static let appHint = "cue.appHint"
         static let proactive = "cue.proactive"
+        static let speakReplies = "cue.speakReplies"
         static let hasOnboarded = "cue.hasOnboarded"
         static let contactTones = "cue.contactTones"
     static let engine = "cue.engine"
@@ -141,8 +142,16 @@ final class CueStore {
 
     // MARK: - Settings
 
+    /// Release builds always use the Cadence service. Only a debug build can
+    /// point somewhere else, so a stale address on a phone cannot break a release.
     var serverURLString: String {
-        get { defaults.string(forKey: Key.serverURL) ?? Self.defaultServerURL }
+        get {
+            #if DEBUG && targetEnvironment(simulator)
+            return defaults.string(forKey: Key.serverURL) ?? Self.defaultServerURL
+            #else
+            return Self.defaultServerURL
+            #endif
+        }
         set {
             defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.serverURL)
             CueNotifications.post(CueNotifications.settingsDidChange)
@@ -166,7 +175,15 @@ final class CueStore {
     /// Which brain drafts. Only the app can honour `.localModel`; the keyboard
     /// reads it to decide whether to try the network or stay on Apple's model.
     var engine: CueEngine {
-        get { CueEngine(rawValue: defaults.string(forKey: Key.engine) ?? "") ?? .apple }
+        get {
+            // Release builds have no engine picker: the Cadence service drafts,
+            // and this iPhone's own model is the fallback when it cannot.
+            #if DEBUG && targetEnvironment(simulator)
+            return CueEngine(rawValue: defaults.string(forKey: Key.engine) ?? "") ?? .server
+            #else
+            return .server
+            #endif
+        }
         set {
             defaults.set(newValue.rawValue, forKey: Key.engine)
             CueNotifications.post(CueNotifications.settingsDidChange)
@@ -192,11 +209,21 @@ final class CueStore {
         }
     }
 
-    /// Optional. An empty string means "this server has no key", which is the
-    /// default deployment. Never logged, never sent anywhere but the host the
-    /// user typed in.
+    /// The key the build was made with (`CadenceServerKey` in Info.plist, filled
+    /// by a build step that reads this Mac's Keychain). The user never types it.
+    /// It is a door lock on the service and can be read out of the app binary,
+    /// so it must never be treated as proof of who a user is. Never logged.
+    static let builtInKey = (Bundle.main.object(forInfoDictionaryKey: "CadenceServerKey") as? String ?? "")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+
     var apiKey: String {
-        get { defaults.string(forKey: Key.apiKey) ?? "" }
+        get {
+            let typed = defaults.string(forKey: Key.apiKey) ?? ""
+            #if DEBUG && targetEnvironment(simulator)
+            if !typed.isEmpty { return typed }
+            #endif
+            return Self.builtInKey.isEmpty ? typed : Self.builtInKey
+        }
         set {
             defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.apiKey)
             CueNotifications.post(CueNotifications.settingsDidChange)
@@ -239,6 +266,12 @@ final class CueStore {
     var proactiveEnabled: Bool {
         get { defaults.object(forKey: Key.proactive) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.proactive) }
+    }
+
+    /// Cadence reads its Speak answers aloud. Off unless the user turns it on.
+    var speakReplies: Bool {
+        get { defaults.bool(forKey: Key.speakReplies) }
+        set { defaults.set(newValue, forKey: Key.speakReplies) }
     }
 
     var hasOnboarded: Bool {
@@ -300,6 +333,18 @@ final class CueStore {
     /// Matching is deliberately conservative: the name has to appear as a whole
     /// word in the captured text. A substring match would apply Maria's tone to
     /// "Marianne" and to the word "marina" in a restaurant booking.
+    /// The reply request sent along with a screenshot read.
+    func captureDraftRequest(ocr: String?) -> DraftRequest {
+        var request = DraftRequest()
+        request.userID = userID
+        request.userName = userName
+        request.style = resolvedStyle(for: ocr, fallback: style)
+        request.appHint = appHint.isEmpty ? nil : appHint
+        request.locale = Locale.current.identifier
+        request.clientTime = Date()
+        return request
+    }
+
     func resolvedStyle(for text: String?, fallback: Style) -> Style {
         guard let text, !text.isEmpty else { return fallback }
         let tones = contactTones
@@ -361,8 +406,23 @@ final class CueStore {
             try data.write(to: url, options: .atomic)
             CueNotifications.post(CueNotifications.captureDidChange)
         } catch {
-            NSLog("Cue: could not write capture: \(error.localizedDescription)")
+            NSLog("Cadence: could not write capture: \(error.localizedDescription)")
         }
+    }
+
+    /// The capture the service already read from this same screen, with a new
+    /// time. A second Back Tap on an unchanged screen reuses it and costs no
+    /// second read. The clock line is ignored: it changes while the chat does not.
+    func repeatedCapture(ocr: String) -> ScreenCapture? {
+        func key(_ text: String) -> String {
+            text.split(separator: "\n")
+                .filter { $0.range(of: #"^\s*\d{1,2}:\d{2}"#, options: .regularExpression) == nil }
+                .joined(separator: "\n")
+        }
+        guard var last = freshCapture(), last.engine != "device", let seen = last.ocr,
+              key(seen) == key(ocr) else { return nil }
+        last.createdAt = Date()
+        return last
     }
 
     func loadCapture() -> ScreenCapture? {

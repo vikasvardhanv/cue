@@ -4,11 +4,10 @@
 //
 //  Reading a screenshot on the phone.
 //
-//  This is the default vision path on purpose. A screenshot of a message thread
-//  is about as private as data gets, so it is read with the device's own Vision
-//  framework and only the resulting text goes to the server. The server has an
-//  image path for clients without Vision, but the client uses it only when the
-//  user explicitly turns it on.
+//  The text read here is what the on-device engines draft from, and the fallback
+//  when the server cannot read the image. OCR loses which side of the chat each
+//  bubble sits on, so the server engine also gets the screenshot: the model
+//  needs it to tell the user's messages from the other person's.
 //
 
 import UIKit
@@ -25,7 +24,7 @@ enum ScreenOCR {
         return await withCheckedContinuation { continuation in
             let request = VNRecognizeTextRequest { request, error in
                 if let error {
-                    NSLog("Cue: OCR failed: \(error.localizedDescription)")
+                    NSLog("Cadence: OCR failed: \(error.localizedDescription)")
                     continuation.resume(returning: "")
                     return
                 }
@@ -48,7 +47,7 @@ enum ScreenOCR {
             do {
                 try handler.perform([request])
             } catch {
-                NSLog("Cue: Vision request threw: \(error.localizedDescription)")
+                NSLog("Cadence: Vision request threw: \(error.localizedDescription)")
                 continuation.resume(returning: "")
             }
         }
@@ -79,5 +78,12 @@ enum ScreenOCR {
     static func pngBase64(from image: UIImage, maxDimension: CGFloat = 1600) -> String? {
         guard let cgImage = uprightCGImage(from: image, maxDimension: maxDimension) else { return nil }
         return UIImage(cgImage: cgImage).pngData()?.base64EncodedString()
+    }
+
+    /// JPEG base64 for the server's reader. A chat screenshot stays legible at
+    /// this size and the request stays far below the 4.5 MB body limit.
+    static func jpegBase64(from image: UIImage, maxDimension: CGFloat = 1568) -> String? {
+        guard let cgImage = uprightCGImage(from: image, maxDimension: maxDimension) else { return nil }
+        return UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.7)?.base64EncodedString()
     }
 }

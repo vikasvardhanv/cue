@@ -19,6 +19,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import AVFoundation
 
 @MainActor
 final class KeyboardViewModel: ObservableObject {
@@ -53,10 +54,16 @@ final class KeyboardViewModel: ObservableObject {
     /// must leave the keyboard untouched.
     @Published var pendingAction: SuggestedAction?
     @Published private(set) var banner: String?
+    /// Whether Speak works, read on each open. Drives the light on Speak.
+    @Published private(set) var status: CueStatus?
+    /// Why the last Speak did not give a reply. Stays on the top bar until the next Speak.
+    @Published private(set) var problem: String?
 
     /// True while the Speak key owns the mic: what is said goes to the agent
     /// as an instruction instead of into the text field.
     @Published var agentMode = false
+    /// The full answer is shown over the keys.
+    @Published var showingAnswer = false
     @Published private(set) var agentBusy = false
     /// The app the server recognised from the last capture, shown in the bar.
     @Published private(set) var detectedApp: String?
@@ -82,9 +89,11 @@ final class KeyboardViewModel: ObservableObject {
     // MARK: - Private
 
     private let store: CueStore
+    private let voice = AVSpeechSynthesizer()
     private let client: CueClient
     private var draftTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
+    private var statusCheckedAt: Date?
 
     /// Set once per draft cycle so the best variant is written straight into the
     /// text field the first time drafts land, without the user having to tap a
@@ -101,6 +110,20 @@ final class KeyboardViewModel: ObservableObject {
         return trimmed.count >= 8 ? trimmed : nil
     }
 
+    private var reminderAskedAt: Date?
+    /// The last server answer and the screen it was written for. The same
+    /// screen read again gets the same replies without a second request.
+    private var drafted: (key: String, response: DraftResponse)?
+    /// What iOS said about Full Access when the keyboard last appeared.
+    private var liveFullAccess: Bool?
+    /// The request now on its way, so the same one is not sent twice.
+    private var pendingKey: String?
+    /// What the user said to Speak in the last two minutes. A pause ends the
+    /// recording, not the thought: the next words continue these.
+    private var spoken: [String] = []
+    private var spokenAt: Date?
+    private var reminder: String?
+
     init(store: CueStore = .shared, client: CueClient = .shared) {
         self.store = store
         self.client = client
@@ -114,6 +137,7 @@ final class KeyboardViewModel: ObservableObject {
     /// its transition or the keyboard looks like it failed to load.
     func refresh() {
         style = store.style
+        Task { [weak self] in await self?.refreshStatus() }
         let latest = store.freshCapture()
         // A capture used on an earlier screen says nothing about this one.
         self.capture = latest?.createdAt.timeIntervalSince1970 == store.spentCaptureAt ? nil : latest
@@ -133,21 +157,53 @@ final class KeyboardViewModel: ObservableObject {
         requestDrafts()
     }
 
+    /// Checks what Speak needs. The server check is a network call, so it runs
+    /// at most every 30 seconds. Without Full Access the keyboard cannot reach
+    /// the network at all, and the check says so instead of trying.
+    func refreshStatus(force: Bool = false) async {
+        if !force, let checked = statusCheckedAt, Date().timeIntervalSince(checked) < 30, status != nil {
+            return
+        }
+        statusCheckedAt = Date()
+        let fullAccess = liveFullAccess ?? store.keyboardFullAccess
+        let server: CueCheck
+        if fullAccess == false {
+            server = CueCheck(id: "server", title: "Cadence service", light: .down,
+                              detail: "Needs Full Access so the keyboard can connect.")
+        } else {
+            server = await CueHealth.serverCheck(client: client, hasAddress: store.baseURL != nil)
+        }
+        status = CueStatus.evaluate(
+            keyboard: CueHealth.keyboardCheck(enabled: true),
+            fullAccess: CueHealth.fullAccessCheck(granted: fullAccess),
+            speech: CueHealth.speechCheck(),
+            server: server,
+            phone: CueHealth.phoneCheck()
+        )
+    }
+
     /// Asks the server what the user should know right now (a meeting that
     /// starts soon, an email waiting on them) and shows it in the top bar. Runs
     /// on every keyboard open, in any app. A capture's own insight wins.
     private func loadReminder() {
         guard store.proactiveEnabled, store.baseURL != nil,
               store.engine == .server || !store.apiKey.isEmpty else { return }
+        // Once a minute is plenty: the keyboard appears far more often than
+        // a calendar or an inbox changes.
+        if let asked = reminderAskedAt, Date().timeIntervalSince(asked) < 60 {
+            if insight == nil { insight = reminder }
+            return
+        }
+        reminderAskedAt = Date()
         var request = ProactiveRequest()
         request.userID = store.userID
         request.appHint = store.appHint.isEmpty ? nil : store.appHint
         request.limit = 1
         Task { [weak self] in
             guard let self,
-                  let tip = try? await self.client.proactive(request).suggestions.first,
-                  self.insight == nil else { return }
-            self.insight = tip.subtitle.isEmpty ? tip.title : "\(tip.title): \(tip.subtitle)"
+                  let tip = try? await self.client.proactive(request).suggestions.first else { return }
+            self.reminder = tip.subtitle.isEmpty ? tip.title : "\(tip.title): \(tip.subtitle)"
+            if self.insight == nil { self.insight = self.reminder }
         }
     }
 
@@ -156,6 +212,9 @@ final class KeyboardViewModel: ObservableObject {
     /// its own Back Tap.
     /// Called when the keyboard appears, with what iOS says about Full Access.
     func reportFullAccess(_ granted: Bool) {
+        // A status checked before the user turned Full Access on is wrong now.
+        if liveFullAccess != granted { statusCheckedAt = nil }
+        liveFullAccess = granted
         store.keyboardFullAccess = granted
     }
 
@@ -167,7 +226,10 @@ final class KeyboardViewModel: ObservableObject {
         insight = nil
         pendingAction = nil
         detectedApp = nil
-        insertedText = ""
+        showingAnswer = false
+        voice.stopSpeaking(at: .immediate)
+        // `insertedText` stays: a repeated Back Tap closes and opens the
+        // keyboard, and the next draft must replace the old one, not follow it.
         phase = .idle
     }
 
@@ -188,10 +250,6 @@ final class KeyboardViewModel: ObservableObject {
             return
         }
 
-        draftTask?.cancel()
-        phase = .loading
-        hasAutoInserted = false
-
         var request = DraftRequest()
         request.userID = store.userID
         request.userName = store.userName
@@ -201,9 +259,36 @@ final class KeyboardViewModel: ObservableObject {
         request.screenText = screenText
         request.appHint = capture?.appHint ?? (store.appHint.isEmpty ? nil : store.appHint)
         request.fieldHint = fieldHint?()
-        request.threadContext = documentContext?()
+        request.threadContext = typedByUser()
         request.locale = Locale.current.identifier
         request.clientTime = Date()
+
+        // The same screen in the same tone: a repeated Back Tap, or the keyboard
+        // opening again. The replies on hand are still the right ones.
+        let key = "\(resolvedStyle.rawValue)|\(screenText)"
+        if let drafted, drafted.key == key {
+            apply(drafted.response)
+            return
+        }
+        // The service wrote replies while it read the screenshot. They are used
+        // only when nothing they did not know about applies: same tone, a plain
+        // message field, and no text of the user's own in it.
+        if let ready = capture?.drafted, !ready.variants.isEmpty,
+           capture?.draftedStyle == resolvedStyle,
+           request.threadContext == nil,
+           request.fieldHint == nil || request.fieldHint == "send" {
+            draftTask?.cancel()
+            drafted = (key, ready)
+            hasAutoInserted = false
+            apply(ready)
+            return
+        }
+        // A tone tap asks once here and once through the settings notice.
+        if phase == .loading, pendingKey == key { return }
+        draftTask?.cancel()
+        pendingKey = key
+        phase = .loading
+        hasAutoInserted = false
 
         // If the main Cue app already pre-drafted replies with the downloaded MLX
         // model during Back Tap capture (and the tone still matches), use them
@@ -211,7 +296,7 @@ final class KeyboardViewModel: ObservableObject {
         if let preDrafted = capture?.variants,
            !preDrafted.isEmpty,
            capture?.draftedStyle == nil || capture?.draftedStyle == resolvedStyle {
-            NSLog("[Cue] keyboard using pre-drafted local replies (%@)", capture?.engine ?? "local")
+            NSLog("[Cadence] keyboard using pre-drafted local replies (%@)", capture?.engine ?? "local")
             applyOnDevice(preDrafted)
             return
         }
@@ -222,54 +307,51 @@ final class KeyboardViewModel: ObservableObject {
         draftTask = Task { [weak self] in
             guard let self else { return }
 
-            // Try Apple Intelligence on-device when available.
+            // The Cadence service drafts first: it reads who said what and keeps
+            // the language of the chat. The phone's own model is the fallback.
+            var serverFailure: String?
+            if selectedEngine == .server {
+                do {
+                    let response = try await client.draft(request)
+                    guard !Task.isCancelled else { return }
+                    if !response.variants.isEmpty { self.drafted = (key, response) }
+                    self.apply(response)
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    serverFailure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    NSLog("[Cadence] server drafting failed: %@", serverFailure ?? "")
+                }
+            }
+
             switch await OnDeviceDrafter.draft(request) {
             case .drafted(let onDeviceVariants, let engine)
                 where !onDeviceVariants.isEmpty:
                 guard !Task.isCancelled else { return }
-                NSLog("[Cue] keyboard drafted with %@", engine)
+                NSLog("[Cadence] keyboard drafted with %@", engine)
                 self.applyOnDevice(onDeviceVariants)
                 return
             case .drafted(_, let engine):
-                NSLog("[Cue] on-device drafting returned nothing usable via %@", engine)
+                NSLog("[Cadence] on-device drafting returned nothing usable via %@", engine)
             case .unavailable(let reason):
-                NSLog("[Cue] on-device drafting unavailable: %@", reason)
+                NSLog("[Cadence] on-device drafting unavailable: %@", reason)
             }
 
             guard !Task.isCancelled else { return }
-
-            // Never fall back to the remote Cue server when the user selected a
-            // local-only engine.
+            self.variants = []
             switch selectedEngine {
             case .localModel:
-                self.variants = []
                 self.phase = .failed(
                     hadPreDrafted
                         ? "Double-tap the back of your phone to re-draft with your local model in this tone."
                         : "Double-tap the back of your phone to draft locally with your downloaded model."
                 )
-                return
             case .apple:
-                self.variants = []
                 self.phase = .failed(
-                    "Apple Intelligence isn't available on this iPhone. Switch to Downloaded model in Cue to draft locally."
+                    "Apple Intelligence isn't available on this iPhone. Switch to Downloaded model in Cadence to draft locally."
                 )
-                return
             case .server:
-                break
-            }
-
-            do {
-                let response = try await client.draft(request)
-                guard !Task.isCancelled else { return }
-                self.apply(response)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                self.phase = .failed(message)
-                self.variants = []
+                self.phase = .failed(serverFailure ?? "Cadence could not draft a reply.")
             }
         }
     }
@@ -297,7 +379,15 @@ final class KeyboardViewModel: ObservableObject {
         understanding = response.understanding
         detectedApp = response.understanding.app
         insight = Self.insight(from: response)
-        phase = variants.isEmpty ? .failed("The server returned no drafts.") : .ready
+        // The server answers `model-failed` with no drafts when its model errors.
+        // Say that, instead of showing a canned reply or a vague message.
+        if variants.isEmpty {
+            phase = .failed(response.engine == "model-failed"
+                ? "The model could not write replies. Try again in a moment."
+                : "Cadence found nothing to reply to.")
+        } else {
+            phase = .ready
+        }
         autoInsertBest()
     }
 
@@ -322,6 +412,7 @@ final class KeyboardViewModel: ObservableObject {
         let text = first.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         hasAutoInserted = true
+        removeInserted()
         insertedText = text
         insertText?(text + " ")
         showBanner("Inserted: \(text)")
@@ -346,6 +437,7 @@ final class KeyboardViewModel: ObservableObject {
     func use(_ variant: Variant) {
         let text = variant.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        removeInserted()
         insertedText = text
         insertText?(text)
         store.note(style: variant.style == .auto ? style : variant.style)
@@ -362,8 +454,45 @@ final class KeyboardViewModel: ObservableObject {
 
     // MARK: - Dictation
 
+    /// Reads an answer aloud when the user turned that on. Uses the user's
+    /// Personal Voice when iOS allows it, else the best installed voice.
+    private func speakAloud(_ text: String) {
+        guard store.speakReplies else { return }
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+        let language = String(AVSpeechSynthesisVoice.currentLanguageCode().prefix(2))
+        let personal = AVSpeechSynthesizer.personalVoiceAuthorizationStatus == .authorized
+            ? voices.first { $0.voiceTraits.contains(.isPersonalVoice) } : nil
+        let best = voices
+            .filter { $0.language.hasPrefix(language) && $0.quality != .default }
+            .max { $0.quality.rawValue < $1.quality.rawValue }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = personal ?? best ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        // Dictation leaves the shared session set for recording and switched off,
+        // which plays nothing. Playback also sounds with the silent switch on.
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try session.setActive(true)
+        } catch {
+            showBanner("Could not play the answer aloud: \(error.localizedDescription)")
+            return
+        }
+        voice.delegate = speechEnd
+        voice.stopSpeaking(at: .immediate)
+        voice.speak(utterance)
+    }
+
+    /// Gives the audio back to other apps when the answer has been read.
+    private final class SpeechEnd: NSObject, AVSpeechSynthesizerDelegate {
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+    private let speechEnd = SpeechEnd()
+
     func dictationStateChanged(listening: Bool) {
         isListening = listening
+        if listening { voice.stopSpeaking(at: .immediate) }
         if !listening {
             level = 0
             // A manual stop cancels recognition before a final result arrives.
@@ -412,14 +541,17 @@ final class KeyboardViewModel: ObservableObject {
         "remind", "remember", "book ", "invite", "what did", "when is", "am i free",
     ]
 
-    /// Routes a spoken instruction to the model that can do it:
-    /// 1. The Cue server, when the user picked it or saved an access key. It
-    ///    has memory of people, lookups and actions.
+    /// Routes a spoken instruction. The screen text and the thread go with it,
+    /// wherever it is answered:
+    /// 1. The Cadence server, when the user picked it or saved an access key.
+    ///    It has memory of people, lookups and actions. It redacts card numbers
+    ///    and codes before it uses the text.
     /// 2. The phone's own model for plain writing, when there is no server or
     ///    the server fails. Nothing leaves the phone on this path.
     /// Text comes back into the field. A change outside the keyboard comes
     /// back as an action the user must confirm.
     func runAgent(_ instruction: String) {
+        problem = nil
         let lowered = instruction.lowercased()
         let needsTools = Self.toolWords.contains { lowered.contains($0) }
         let serverChosen = store.engine == .server
@@ -427,19 +559,21 @@ final class KeyboardViewModel: ObservableObject {
         let screen = usableCaptureText
         let typed = documentContext?()
 
+        // The message Cadence wrote is gone from the field: sent or deleted.
+        // What was said for it does not belong to the next one.
+        let movedOn = !insertedText.isEmpty && !(typed ?? "").contains(insertedText)
+        if movedOn || spokenAt.map({ Date().timeIntervalSince($0) > 120 }) ?? true { spoken = [] }
+        spoken = Array((spoken + [instruction]).suffix(4))
+        spokenAt = Date()
+        let instruction = spoken.count == 1 ? instruction : String((
+            "Said earlier in this Speak session:\n" + spoken.dropLast().joined(separator: "\n")
+                + "\nSaid now:\n" + instruction
+        ).suffix(2000))
+
         agentBusy = true
         Task { [weak self] in
             guard let self else { return }
             defer { self.agentBusy = false }
-
-            func writeOnPhone() async -> Bool {
-                await self.writeOnPhone(instruction, screen: screen, typed: typed)
-            }
-
-            // Memory of people lives on the server, so it goes first when it
-            // is set up. Without it, plain writing stays on the phone.
-            let phoneFirst = !serverReady && !needsTools
-            if phoneFirst, await writeOnPhone() { return }
 
             var failure: String?
             if serverReady {
@@ -450,16 +584,22 @@ final class KeyboardViewModel: ObservableObject {
                     failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 }
             }
-
-            if !phoneFirst, !needsTools, await writeOnPhone() { return }
-
-            if let failure {
-                self.showBanner(failure)
-            } else if needsTools {
-                self.showBanner("That needs the Cue server. Add its access key in the Cue app.")
-            } else {
-                self.showBanner("No model on this iPhone. Add the Cue server access key in the Cue app.")
+            if !needsTools, await self.writeOnPhone(instruction, screen: screen, typed: typed) {
+                return
             }
+
+            let message: String
+            if let failure {
+                message = "Speak failed: \(failure)"
+            } else if needsTools {
+                message = "That needs a connection to Cadence. Check the Status line in the Cadence app."
+            } else if let reason = OnDeviceDrafter.availabilityDescription {
+                message = "Cadence cannot write right now: \(reason). Check the Status line in the Cadence app."
+            } else {
+                message = "This iPhone's model did not return text. Try again, or say it another way."
+            }
+            self.problem = message
+            self.showBanner(message)
         }
     }
 
@@ -477,8 +617,28 @@ final class KeyboardViewModel: ObservableObject {
     /// Puts the agent's text in the field. In a search box the text is the
     /// query, so the search is also run: the user asked for results, not for
     /// words to look at.
+    /// Takes Cadence's last text out of the field when the field still ends
+    /// with it, so a new draft replaces the old one. Text the user typed after
+    /// it is left alone.
+    private func removeInserted() {
+        guard !insertedText.isEmpty, let before = documentContext?() else { return }
+        let old = [insertedText + " ", insertedText].first { before.hasSuffix($0) } ?? ""
+        for _ in 0..<old.count { deleteBackward?() }
+    }
+
+    /// What the user typed, without the draft Cadence put in the field. The
+    /// server must not read Cadence's own draft as the user's words.
+    private func typedByUser() -> String? {
+        guard var typed = documentContext?() else { return nil }
+        if let own = [insertedText + " ", insertedText].first(where: { !$0.isEmpty && typed.hasSuffix($0) }) {
+            typed.removeLast(own.count)
+        }
+        return typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : typed
+    }
+
     private func place(_ text: String) {
         let search = fieldHint?() == "search"
+        removeInserted()
         insertText?(search ? text.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" : text)
         insertedText = text
     }
@@ -505,7 +665,22 @@ final class KeyboardViewModel: ObservableObject {
         }
         if !response.say.isEmpty {
             insight = response.say
+            // Two lines of the bar hold about this much.
+            showingAnswer = response.say.count > 90
+            speakAloud(response.say)
         }
+        if response.text.isEmpty, response.say.isEmpty, !response.pendingAction.isActionable {
+            let empty = "Cadence answered, but with nothing. Try again, or say it another way."
+            problem = empty
+            showBanner(empty)
+        }
+    }
+
+    /// Speak was pressed while it cannot work: say why, in the top bar and as a banner.
+    func showSpeakProblem() {
+        guard let reason = status?.reason else { return }
+        problem = reason
+        showBanner(reason)
     }
 
     func dictationFailed(_ message: String) {

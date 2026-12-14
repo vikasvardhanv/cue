@@ -26,15 +26,16 @@ enum CueError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured:
-            return "Add your Cue server address in the Cue app."
+            return "Cadence is not set up on this phone. Open the Cadence app."
         case .badStatus(let code, let body):
-            if code == 401 { return "The server rejected the key. Check it in Cue settings." }
+            if code == 401 { return "Cadence could not sign in to its service. Update the app." }
+            if code == 429 { return "You reached this month's limit. It resets next month." }
             let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "Server returned \(code)." : "Server returned \(code): \(trimmed.prefix(160))"
+            return trimmed.isEmpty ? "The Cadence service returned \(code)." : "The Cadence service returned \(code): \(trimmed.prefix(160))"
         case .transport(let message):
             return message
         case .decoding(let message):
-            return "Unexpected server reply: \(message)"
+            return "Unexpected reply from the Cadence service: \(message)"
         }
     }
 }
@@ -110,6 +111,11 @@ final class CueClient {
         try await post("memory", body: request)
     }
 
+    /// Deletes one saved fact, matched by its exact text.
+    func forgetMemory(_ request: MemoryAddRequest) async throws -> MemoryResponse {
+        try await post("memory/forget", body: request)
+    }
+
     struct ConnectResponse: Decodable, Sendable {
         let url: String?
         let error: String
@@ -128,6 +134,11 @@ final class CueClient {
     /// Apps this user has finished signing in to.
     func connections(userID: String) async throws -> ConnectionsResponse {
         try await get("connections", query: [URLQueryItem(name: "user_id", value: userID)])
+    }
+
+    /// Removes the sign-in for one app. Returns what is still connected.
+    func disconnect(userID: String, toolkit: String) async throws -> ConnectionsResponse {
+        try await post("disconnect", body: ["user_id": userID, "toolkit": toolkit])
     }
 
     // MARK: - Plumbing
@@ -173,7 +184,7 @@ final class CueClient {
         }
         let key = store.apiKey
         if !key.isEmpty {
-            request.setValue(key, forHTTPHeaderField: "X-Cue-Key")
+            request.setValue(key, forHTTPHeaderField: "X-Cadence-Key")
         }
 
         let data: Data
@@ -204,13 +215,13 @@ final class CueClient {
         guard ns.domain == NSURLErrorDomain else { return error.localizedDescription }
         switch ns.code {
         case NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost:
-            return "Can't reach that Cue server address. Start the server or switch Engine to Downloaded model to run locally."
+            return "Cadence cannot reach its service right now."
         case NSURLErrorTimedOut:
-            return "Cue server took too long to answer."
+            return "Cadence took too long to answer."
         case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
             return "No network connection."
         case NSURLErrorAppTransportSecurityRequiresSecureConnection:
-            return "This server needs HTTPS. Add a local exception or use TLS."
+            return "Cadence needs a secure connection."
         default:
             return error.localizedDescription
         }

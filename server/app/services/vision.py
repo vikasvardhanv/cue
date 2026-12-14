@@ -1,18 +1,20 @@
 """Turn what is on screen into text we are allowed to reason about.
 
-Two paths, both honest about their limits:
+Two readers, used together:
 
-**Device OCR (the default).** iOS reads the Back Tap screenshot with the Vision
-framework on the phone and posts the string. Pixels never leave the device, it
-is free, and it works offline. This is the path the keyboard normally takes.
+**Model transcript (preferred).** A chat screenshot carries who said what in its
+layout: the user's bubbles sit on the right, the other person's on the left.
+OCR flattens that away, and a reply written without it answers the wrong
+person. When the client sends the image and a multimodal model is configured,
+the model writes a transcript with a speaker label on every line.
 
-**Server vision (opt-in).** If a multimodal model is configured and no text was
-supplied, we ask the model to transcribe the image. This is the only path where
-a screenshot leaves the phone, so it stays off unless ``LLM_PROVIDER`` is set.
+**Device OCR (fallback).** iOS reads the screenshot with the Vision framework on
+the phone and posts the string. It is used when no image came, no model is
+configured, or the model call failed.
 
 Either way the resulting text is redacted before anything else touches it:
-card numbers, OTPs, passwords and bearer tokens never reach the model, memory,
-or the logs.
+card numbers, OTPs, passwords and bearer tokens never reach the drafting model,
+memory, or the logs.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import logging
 import re
 
 from app.models import Understanding, VisionResponse
+from app.services.quota import record_usage
 from app.services.heuristic import analyse, infer_understanding, redact
 
 log = logging.getLogger(__name__)
@@ -35,6 +38,24 @@ _CHROME_RE = re.compile(
     r"|(?:cancel|back|done|send|edit|<)\s*$"  # bare nav buttons
     r")\s*$",
     re.I,
+)
+
+
+# "Me" is the label the drafting brief reads as the user's own side.
+TRANSCRIBE_PROMPT = (
+    "Transcribe the conversation in this screenshot, oldest message first, one message per line. "
+    "Before the messages, write one line in square brackets that says what the screen is: the app "
+    "if you can tell, who the chat is with, and any title above the messages such as a listing "
+    "name and its price, an email subject or a group name. Copy those words from the screen and "
+    "do not guess which side is the buyer or the seller. "
+    "Start every line with who sent it and a colon. Bubbles on the right side are the user's own "
+    "messages: label them Me. Bubbles on the left are the other person's: label them with the "
+    "contact name from the header, or with the name shown above the bubble in a group chat. If no "
+    "name is visible, label them Them. For an email or a post, label the line with its author. "
+    "Keep every message in its original language and script. Do not translate or correct it. "
+    "Leave out the clock, battery, timestamps, read ticks, keyboard keys, typing suggestions and "
+    "the message field at the bottom. Text inside the message field is an unsent draft, not a "
+    "message: never transcribe it. Output only the bracket line and the transcript."
 )
 
 
@@ -62,12 +83,11 @@ async def _transcribe_with_model(image_b64: str, model: object | None) -> str:
     agent = Agent(model, output_type=str, defer_model_check=True)
     result = await agent.run(
         [
-            "Transcribe every piece of message text visible in this screenshot, "
-            "in reading order. One message per line, prefixed with the sender name "
-            "when one is shown. Output only the text. Do not describe the interface.",
+            TRANSCRIBE_PROMPT,
             BinaryContent(data=raw, media_type=_media_type(raw)),
         ]
     )
+    record_usage(result.usage)
     return str(result.output)
 
 
@@ -80,23 +100,30 @@ async def read_screen(
 ) -> VisionResponse:
     """Resolve a screenshot into redacted text plus an understanding.
 
-    Device OCR wins when present because it is private and instant. The model
-    path is a fallback for clients that cannot run Vision themselves.
+    The model transcript wins when an image and a model are both present,
+    because it keeps the speaker of each message. Device OCR covers every case
+    where that read is not available.
     """
-    text = (ocr_text or "").strip()
+    text = ""
     engine = "ocr"
 
-    if not text and image_b64:
+    if image_b64 and model is not None:
         try:
-            text = await _transcribe_with_model(image_b64, model)
+            text = (await _transcribe_with_model(image_b64, model)).strip()
             engine = "vision"
-        except Exception as exc:  # no network, no key, model down
+        except Exception as exc:  # no network, bad image, model down
             log.info("screen transcription unavailable: %s", exc)
-            return VisionResponse(
-                understanding=Understanding(app=app_hint, confidence=0.0),
-                screen_text="",
-                engine="none",
-            )
+
+    if not text:
+        text = (ocr_text or "").strip()
+        engine = "ocr"
+
+    if not text and image_b64:
+        return VisionResponse(
+            understanding=Understanding(app=app_hint, confidence=0.0),
+            screen_text="",
+            engine="none",
+        )
 
     text = strip_ui_chrome(text)
     cleaned, redactions = redact(text)

@@ -2,15 +2,16 @@
 //  CueRootView.swift
 //  Cue
 //
-//  Four tabs. Home: is the keyboard on, what is due, how to capture a screen.
-//  Connect: the apps Cue may read and act in. Memory: what it remembers.
-//  Settings: server, models, speech, tone.
+//  Four tabs. Home: status, what is due today, the last screen captured.
+//  Connect: the apps Cadence may read and act in. Memory: who the user is and
+//  what Cadence remembers. Settings: the keyboard and voice permissions.
 //
 //  Replies themselves happen inside the keyboard, in the app the user was
 //  already in.
 //
 
 import SwiftUI
+import AVFoundation
 import UIKit
 
 struct CueRootView: View {
@@ -19,20 +20,20 @@ struct CueRootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showSetup = false
+    @State private var showStatus = false
 
     var body: some View {
         TabView {
-            page("Cue") {
+            page("Cadence") {
                 header
+                if showStatus {
+                    StatusCard()
+                }
                 if let message = model.message {
                     CueBanner(text: message)
                 }
-                if model.keyboardStatus == .missing {
-                    CueStatusLine(symbol: "exclamationmark.triangle.fill", tint: .orange,
-                                  text: "Cue is not in your keyboard list yet. Add it from the Settings tab.")
-                }
                 TodayCard()
-                CaptureCard()
+                LastCaptureCard()
             }
             .tabItem { Label("Home", systemImage: "house") }
 
@@ -42,20 +43,20 @@ struct CueRootView: View {
             .tabItem { Label("Connect", systemImage: "link") }
 
             page("Memory") {
+                ProfileCard()
                 MemoryCard()
                 ContactsToneCard()
             }
             .tabItem { Label("Memory", systemImage: "person.2") }
 
             page("Settings") {
-                KeyboardCard()
-                ShortcutCard()
-                BackTapCard()
+                SetupCard()
+                CaptureGuideCard()
+                #if DEBUG && targetEnvironment(simulator)
                 ServerCard()
                 LocalModelsCard(localModels: model.localModels)
-                SpeechCard()
-                StyleCard()
                 PreviewCard()
+                #endif
                 footer
             }
             .tabItem { Label("Settings", systemImage: "gearshape") }
@@ -63,8 +64,17 @@ struct CueRootView: View {
         .task {
             await model.start()
             // First launch only. `hasOnboarded` is set by the last page's
-            // "Start using Cue", and by Skip, so this never nags twice.
+            // "Start using Cadence", and by Skip, so this never nags twice.
             if !model.store.hasOnboarded { showSetup = true }
+            // Status every 30 seconds, Today every 5 minutes. SwiftUI cancels
+            // this loop when the view goes away.
+            var tick = 0
+            while !Task.isCancelled {
+                await model.refreshStatus()
+                if tick % 10 == 0, model.proactiveEnabled { await model.loadSuggestions() }
+                tick += 1
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.refreshOnForeground() }
@@ -89,26 +99,53 @@ struct CueRootView: View {
             }
             .background(Color(.systemGroupedBackground))
             .scrollDismissesKeyboard(.interactively)
+            .refreshable { model.refreshOnForeground() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
         }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Cue")
-                .font(.largeTitle.bold())
-            Text("Replies, without leaving the app you are in.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Cadence")
+                    .font(.largeTitle.bold())
+                Text("Replies, without leaving the app you are in.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            statusButton
         }
+    }
+
+    /// The whole status in one dot. Tap it to see each check.
+    private var statusButton: some View {
+        Button {
+            withAnimation { showStatus.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                if let status = model.status {
+                    Circle()
+                        .fill(CueLightColor.color(status.light))
+                        .frame(width: 10, height: 10)
+                } else {
+                    ProgressView().controlSize(.mini)
+                }
+                Image(systemName: showStatus ? "info.circle.fill" : "info.circle")
+                    .imageScale(.large)
+            }
+            .frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel("Status: \(model.status.map { CueLightColor.word($0.light) } ?? "Checking")")
+        .accessibilityHint("Shows each check")
     }
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("What leaves this phone")
                 .font(.caption.weight(.medium))
-            Text("Screenshots are read on this phone with Apple's Vision framework. With a server set up, the recognised text is sent and stored there so Cue can remember people, after card numbers, one-time codes, passwords and tokens are replaced with [card], [code], [password] and [token].")
+            Text("Screenshots are read on this phone. Only the recognised text is sent to the Cadence service, which replaces card numbers, one-time codes, passwords and tokens with [card], [code], [password] and [token] before it writes a reply or remembers anything.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -122,10 +159,49 @@ struct CueRootView: View {
     }
 }
 
+// MARK: - Status
+
+/// One line per check. Opened from the dot in the Home header; it refreshes on
+/// its own, so there is no button to press.
+struct StatusCard: View {
+    @EnvironmentObject private var model: CueAppModel
+
+    var body: some View {
+        CueCard("Status", subtitle: summary) {
+            if let status = model.status {
+                ForEach(status.checks) { check in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Circle()
+                            .fill(CueLightColor.color(check.light))
+                            .frame(width: 9, height: 9)
+                            .accessibilityLabel(CueLightColor.word(check.light))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(check.title).font(.subheadline.weight(.medium))
+                            Text(check.detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+    }
+
+    private var summary: String {
+        guard let status = model.status else { return "Checking." }
+        return status.light == .ready
+            ? "Everything is ready."
+            : (status.reason ?? "Something needs your attention.")
+    }
+}
+
 // MARK: - Today
 
-/// Meetings and mail that need the user, split into two groups. The keyboard
-/// shows the first suggestion when it opens.
+/// Meetings and mail that need the user, from the connected apps. The keyboard
+/// shows the first one in its top bar when it opens.
 struct TodayCard: View {
     @EnvironmentObject private var model: CueAppModel
 
@@ -133,29 +209,35 @@ struct TodayCard: View {
     private var mail: [Suggestion] { model.suggestions.filter { $0.kind != .meeting } }
 
     var body: some View {
-        CueCard("Today", subtitle: "Meetings and mail that need you. Connect apps in the Connect tab to fill this in.") {
-            group(
-                "Meetings",
-                meetings,
-                empty: model.connectedApps.contains("googlecalendar")
-                    ? "No meetings in the next two days."
-                    : "Google Calendar is not connected."
-            )
-            group(
-                "Needs a reply",
-                mail,
-                empty: model.connectedApps.contains("gmail")
-                    ? "Nothing waiting on you."
-                    : "Gmail is not connected."
-            )
-            Button("Refresh") { Task { await model.loadSuggestions() } }
-                .font(.subheadline)
+        CueCard("Today", subtitle: subtitle) {
+            if model.proactiveEnabled {
+                group(
+                    "Meetings",
+                    meetings,
+                    empty: model.connectedApps.contains("googlecalendar")
+                        ? "No meetings in the next two days."
+                        : "Connect Google Calendar to see meetings."
+                )
+                group(
+                    "Needs a reply",
+                    mail,
+                    empty: model.connectedApps.contains("gmail")
+                        ? "Nothing waiting on you."
+                        : "Connect Gmail to see mail that needs a reply."
+                )
+            }
         }
+    }
+
+    private var subtitle: String {
+        model.proactiveEnabled
+            ? "From your connected apps. The next one also shows at the top of the keyboard."
+            : "Off. Turn on \"Suggest things before I ask\" in the Memory tab."
     }
 
     private func group(_ title: String, _ items: [Suggestion], empty: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
+            Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             if items.isEmpty {
@@ -175,14 +257,67 @@ struct TodayCard: View {
     }
 }
 
+// MARK: - Last capture
+
+/// The text Cadence read from the last screenshot. It is here so the user can
+/// see exactly what the keyboard will reply to, and throw it away.
+struct LastCaptureCard: View {
+    @EnvironmentObject private var model: CueAppModel
+
+    var body: some View {
+        CueCard("Last capture", subtitle: "The screen text the keyboard will reply to. Cadence uses it for 2 minutes, then ignores it.") {
+            if let capture = model.capture {
+                TimelineView(.periodic(from: .now, by: 15)) { _ in
+                    CueStatusLine(
+                        symbol: capture.isFresh ? "checkmark.circle.fill" : "clock",
+                        tint: capture.isFresh ? .green : .secondary,
+                        text: capture.isFresh
+                            ? "Ready. Open the keyboard to see replies."
+                            : "Expired. Capture the screen again."
+                    )
+                }
+                Text(capture.text)
+                    .font(.footnote)
+                    .lineLimit(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(.tertiarySystemGroupedBackground))
+                    )
+                HStack {
+                    Text(details(capture))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("Discard", role: .destructive) { model.clearCapture() }
+                        .font(.subheadline)
+                }
+            } else {
+                Text("Nothing captured yet. Double tap the back of your phone, or share a screenshot to Cadence.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func details(_ capture: ScreenCapture) -> String {
+        let time = capture.createdAt.formatted(date: .omitted, time: .shortened)
+        let hidden = capture.redactions.count
+        return hidden == 0 ? "Captured at \(time)" : "Captured at \(time). \(hidden) private \(hidden == 1 ? "detail" : "details") hidden."
+    }
+}
+
 // MARK: - Connect
 
-/// Sign in to the apps Cue may read and act in. Sign-in happens in the browser;
-/// the phone never holds the account token.
+/// Sign in to the apps Cadence may read and act in. Sign-in happens in the
+/// browser; the phone never holds the account token.
 struct ConnectCard: View {
     @EnvironmentObject private var model: CueAppModel
     @Environment(\.openURL) private var openURL
     @State private var busy: String?
+    @State private var removing: (name: String, toolkit: String)?
 
     private static let apps: [(name: String, toolkit: String, use: String)] = [
         ("Gmail", "gmail", "Read recent mail, draft and send replies"),
@@ -196,23 +331,30 @@ struct ConnectCard: View {
     ]
 
     var body: some View {
-        CueCard("Connect apps", subtitle: "Cue can read and act only in the apps you connect here. Anything that sends or changes something waits for your tap in the keyboard.") {
+        CueCard("Connect apps", subtitle: "Cadence can read and act only in the apps you connect here. Anything that sends or changes something waits for your tap in the keyboard.") {
             if let note = model.connectNote {
                 CueStatusLine(symbol: "exclamationmark.triangle.fill", tint: .orange, text: note)
             }
             ForEach(Self.apps, id: \.toolkit) { app in
+                let connected = model.connectedApps.contains(app.toolkit)
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name).font(.subheadline.weight(.medium))
-                        Text(app.use).font(.caption).foregroundStyle(.secondary)
+                        Text(connected ? "Connected" : app.use)
+                            .font(.caption)
+                            .foregroundStyle(connected ? Color.green : Color.secondary)
                     }
                     Spacer(minLength: 8)
-                    if model.connectedApps.contains(app.toolkit) {
-                        Text("Connected")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.green)
+                    if busy == app.toolkit {
+                        ProgressView().controlSize(.small)
+                    } else if connected {
+                        Button("Disconnect", role: .destructive) {
+                            removing = (app.name, app.toolkit)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(busy != nil)
                     } else {
-                        Button(busy == app.toolkit ? "Waiting" : "Connect") {
+                        Button("Connect") {
                             busy = app.toolkit
                             Task {
                                 if let url = await model.connectURL(for: app.toolkit) {
@@ -228,25 +370,89 @@ struct ConnectCard: View {
                 }
                 .frame(minHeight: 44)
             }
-            Text("Apps that are not in this list cannot be connected. Cue still reads them one screen at a time when you Back Tap.")
+            Text("Apps that are not in this list cannot be connected. Cadence still reads them one screen at a time when you capture the screen.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .task { await model.refreshConnections() }
+        .confirmationDialog(
+            "Disconnect \(removing?.name ?? "")?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Disconnect", role: .destructive) {
+                guard let app = removing else { return }
+                busy = app.toolkit
+                Task {
+                    await model.disconnect(app.toolkit)
+                    busy = nil
+                }
+            }
+        } message: {
+            Text("Cadence stops reading and acting in this app. You can connect it again at any time.")
+        }
     }
 }
 
 // MARK: - Memory
 
-/// What Cue remembers, shown so the user can check it. Facts come from
-/// "remember that ..." in the keyboard, from this field, and from the people
-/// seen in captured chats.
+/// Who the user is and how Cadence writes by default.
+struct ProfileCard: View {
+    @EnvironmentObject private var model: CueAppModel
+
+    var body: some View {
+        CueCard("About you", subtitle: "Cadence writes replies as you, so it needs to know which name in a chat is yours.") {
+            TextField("Your name", text: $model.userName)
+                .textFieldStyle(.roundedBorder)
+                .textContentType(.name)
+                .submitLabel(.done)
+                .onSubmit { model.saveUserName() }
+                .onChange(of: model.userName) { _, _ in model.saveUserName() }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Default tone").font(.subheadline.weight(.medium))
+                Picker("Default tone", selection: $model.style) {
+                    ForEach(Style.allCases, id: \.self) { style in
+                        Text(style.label).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: model.style) { _, _ in model.persist() }
+                Text(model.style.hint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Toggle("Suggest things before I ask", isOn: $model.proactiveEnabled)
+                .font(.subheadline)
+                .onChange(of: model.proactiveEnabled) { _, on in
+                    model.persist()
+                    if on { Task { await model.loadSuggestions() } }
+                }
+
+            Toggle("Read Speak answers aloud", isOn: $model.speakReplies)
+                .font(.subheadline)
+                .onChange(of: model.speakReplies) { _, on in
+                    model.persist()
+                    // Lets Cadence use the Personal Voice made in iOS Settings, if there is one.
+                    if on { AVSpeechSynthesizer.requestPersonalVoiceAuthorization { _ in } }
+                }
+            Text("Uses your Personal Voice if you made one in Settings, Accessibility. If not, the best voice on this iPhone.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What Cadence remembers, shown so the user can check it and remove it. Facts
+/// come from "remember that ..." in the keyboard and from this field. Lines
+/// about people seen in captured chats are worked out, so they have no delete.
 struct MemoryCard: View {
     @EnvironmentObject private var model: CueAppModel
     @State private var draft = ""
 
     var body: some View {
-        CueCard("What Cue remembers", subtitle: "Used when it writes for you. Say \"remember that...\" with Speak, or add a line here.") {
+        CueCard("What Cadence remembers", subtitle: "Used when it writes for you. Say \"remember that...\" with Speak, or add a line here.") {
             HStack(spacing: 8) {
                 TextField("Priya is my manager, keep it formal", text: $draft)
                     .textFieldStyle(.roundedBorder)
@@ -266,10 +472,21 @@ struct MemoryCard: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(model.facts) { fact in
-                Text(fact.text)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .center, spacing: 8) {
+                    Text(fact.text)
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if fact.source != "contact" {
+                        Button {
+                            Task { await model.forget(fact) }
+                        } label: {
+                            Image(systemName: "trash")
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Delete")
+                    }
+                }
                 Divider()
             }
         }

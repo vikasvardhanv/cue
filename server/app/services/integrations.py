@@ -89,6 +89,10 @@ class Integrations:
     async def connect_url(self, user_id: str, toolkit: str) -> str | None:
         return None
 
+    async def disconnect(self, user_id: str, toolkit: str) -> int:
+        """Remove the user's accounts for one app. Returns how many were removed."""
+        return 0
+
 
 class NotConnected(Exception):
     """The user has not connected this app yet."""
@@ -276,6 +280,22 @@ class ComposioIntegrations(Integrations):
             if slug and slug not in slugs:
                 slugs.append(slug)
         return slugs
+
+    async def disconnect(self, user_id: str, toolkit: str) -> int:
+        res = await asyncio.to_thread(
+            self._composio.connected_accounts.list,
+            user_ids=[self._uid(user_id)],
+            toolkit_slugs=[toolkit],
+        )
+        removed = 0
+        for item in getattr(res, "items", None) or []:
+            d = item.model_dump() if hasattr(item, "model_dump") else dict(item)
+            slug = (d.get("toolkit") or {}).get("slug") or d.get("toolkit_slug")
+            # Checked again here: a filter the API ignored must not remove another app.
+            if slug == toolkit and d.get("id"):
+                await asyncio.to_thread(self._composio.connected_accounts.delete, d["id"])
+                removed += 1
+        return removed
 
     async def connect_url(self, user_id: str, toolkit: str) -> str | None:
         try:

@@ -9,19 +9,20 @@ This is the whole product in a function. The order matters:
    (the UI shows it) and it is the fallback when no model is configured.
 3. **Recall.** Memory provides the user's voice and standing facts; it is
    scored locally so a slow network call can never block a keystroke.
-4. **Draft.** If a model is available it writes the replies; if it is not, or
-   if it fails, the template engine answers. Either way the user gets three
-   variants, ordered formal → casual → flirty.
+4. **Draft.** If a model is configured it writes the replies. If none is
+   configured, the template engine answers. If the configured model fails, no
+   replies are returned: template text would look like a real answer.
 5. **Suggest one next step.** Adding the meeting to a calendar, pulling up a
    thread. Never more than one, so the bar stays quiet.
 
-The ``engine`` field in the response tells the client which path ran, including
-``heuristic-fallback`` when the model was configured but errored. That honesty
-is deliberate: it stops a degraded answer from looking like a good one.
+The ``engine`` field in the response tells the client which path ran. A model
+that errors gives ``model-failed`` with no variants, so the client shows an error
+instead of a canned reply.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -85,11 +86,21 @@ async def draft(
     # The client's hint wins; otherwise the screen's own chrome names the app.
     app_ctx = detect_app(clean_screen, req.app_hint, req.field_hint)
     app_name = app_ctx.name
-    sig = analyse(clean_screen, app_name, user_name=get_settings().user_name)
+    me = req.user_name or get_settings().user_name
+    sig = analyse(clean_screen, app_name, user_name=me)
     understanding = infer_understanding(sig, app_name)
     if req.upcoming_event:
         # A live calendar signal measurably improves scheduling drafts.
         understanding.confidence = round(min(1.0, understanding.confidence + 0.1), 2)
+
+    # Calendar and mail are fetched while the model writes, not after it.
+    proactive_task = (
+        asyncio.create_task(
+            build_suggestions(integrations, user_id=req.user_id, limit=2, hours=24, app_hint=app_name)
+        )
+        if suggest_proactive
+        else None
+    )
 
     # ---- 2. Who is this user? ------------------------------------------- #
     query = f"{clean_screen}\n{clean_thread}\n{app_name or ''}".strip()
@@ -115,6 +126,8 @@ async def draft(
             upcoming_event=req.upcoming_event,
             variants=req.variants,
             locale=req.locale,
+            me=me,
+            sender=sig.sender,
         )
         try:
             output = await draft_with_agent(build_agent(model), ctx)
@@ -122,36 +135,31 @@ async def draft(
             variants = output.variants
             engine = "llm"
         except Exception as exc:  # noqa: BLE001 - a bad model call must not fail the request
-            # Name the real failure in the log so a misconfigured key is visible
-            # instead of hiding behind a generic "fallback".
-            log.warning("model drafting failed, falling back: %s: %s", type(exc).__name__, exc)
-            engine = "heuristic-fallback"
+            # Name the real failure in the log so a misconfigured key is visible.
+            # No template text is sent back: a canned reply is worse than none.
+            log.warning("model drafting failed: %s: %s", type(exc).__name__, exc)
+            engine = "model-failed"
+            variants = []
 
-    if not variants:
+    if engine == "heuristic" and not variants:
+        # No model is configured at all: the template engine is the only answer.
         variants = compose(sig, req.style, understanding, count=req.variants)
         if not clean_screen.strip() and not variants:
             variants = _openers(req.style)
 
-    variants = order_variants(variants, req.style, req.variants) or _openers(req.style)
+    variants = order_variants(variants, req.style, req.variants)
     if engine == "llm" and len(variants) < min(req.variants, 3) and req.style is Style.AUTO:
-        # The model under-delivered; fill the gaps from the template bank rather
-        # than showing the user two options where the UI expects three.
-        have = {v.style for v in variants}
-        for extra in compose(sig, req.style, understanding, count=req.variants):
-            if extra.style not in have:
-                variants.append(extra)
-                have.add(extra.style)
-        variants = order_variants(variants, req.style, req.variants)
+        # The model under-delivered; its own output is the only source of replies.
+        # The UI shows what arrived rather than padding with template text.
+        log.info("model returned %d of %d variants", len(variants), req.variants)
 
     # ---- 4. One next step ----------------------------------------------- #
     action = suggest_action(sig, understanding)
 
     proactive = []
-    if suggest_proactive:
+    if proactive_task is not None:
         try:
-            proactive = await build_suggestions(
-                integrations, user_id=req.user_id, limit=2, hours=24, app_hint=app_name
-            )
+            proactive = await proactive_task
         except Exception as exc:  # noqa: BLE001
             log.info("proactive build failed: %s", exc)
 

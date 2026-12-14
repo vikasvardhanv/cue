@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 
 from app.models import Intent, Style, Understanding, Variant
+from app.services.quota import record_usage
 
 log = logging.getLogger(__name__)
 
@@ -75,13 +76,28 @@ How to sound:
 Rules that keep a draft usable:
 1. Reply to the LAST thing said. Earlier messages are context, not the prompt.
 2. Never invent facts, times, prices, names, or commitments the user did not make.
-   If a fact is missing, write a reply that moves the conversation forward without
-   it ("let me check and get back to you").
-3. Match the language of the message you are replying to.
-4. Keep it short. Under 30 words unless they sent something substantial.
-5. No signature, no "Best regards", no subject line — this goes straight into a
+   Do not say the user is already leaving, on the way, sending, paying or checking
+   something unless the message gives that fact. If a fact is missing, write a reply
+   that moves the conversation forward without it ("let me check and get back to you").
+   The user's side of a deal comes from the lines marked Me only. Do not decide that the
+   user is the buyer or the seller, and do not offer or accept a price, unless a Me line
+   or the user's typed text says so. A line in square brackets describes the screen. It
+   is not a message.
+3. Write in the language, script and spelling of the LAST message you reply to
+   (Hindi, Hinglish, Spanish, Arabic script, and so on). A "Locale" line is a
+   hint only; it never overrides the message's own language. Do not switch to
+   English because the instructions are in English.
+4. Match the stakes and tone of that message. Bad news, a complaint, a condolence,
+   money or a work request gets a serious reply that acknowledges it first. Never
+   tease, flirt or joke about something serious, and never flirt with a work
+   contact or a stranger unless the message is already flirty. On a serious message
+   the flirty reply is still serious and warm: no playful words, no emoji, no pet names.
+5. Never answer a question the user has not been asked, and never thank someone
+   for something they did not do.
+6. Keep it short. Under 30 words unless they sent something substantial.
+7. No signature, no "Best regards", no subject line — this goes straight into a
    text field.
-6. If the screen text is empty or unreadable, write one short opener per style
+8. If the screen text is empty or unreadable, write one short opener per style
    instead of guessing.
 
 Understanding: fill in the intent, tone, urgency, participants and any date or
@@ -102,13 +118,22 @@ class DraftContext:
     upcoming_event: str | None = None
     variants: int = 3
     locale: str = "en-US"
+    me: str | None = None
+    sender: str | None = None
 
     def render(self) -> str:
-        parts = [f"App: {self.app_hint or 'unknown'}", f"Locale: {self.locale}"]
+        parts = [
+            f"App: {self.app_hint or 'unknown'}",
+            who_is_talking(self.me, self.sender),
+            f"Phone locale (hint only, the message language wins): {self.locale}",
+        ]
         if self.app_rule:
             parts.append(f"How replies read in this app: {self.app_rule}")
         if self.thread_context:
-            parts.append(f"Earlier messages:\n{self.thread_context.strip()[:2000]}")
+            parts.append(
+                "The user typed this in the reply field and has not sent it. It is the user's own "
+                f"words, not a message from anyone:\n{self.thread_context.strip()[:2000]}"
+            )
         parts.append(f"Text on screen now:\n{self.screen_text.strip()[:2000] or '(none)'}")
         if self.upcoming_event:
             parts.append(f"Their calendar shows: {self.upcoming_event}")
@@ -122,6 +147,27 @@ class DraftContext:
         )
         parts.append(f"Write {wanted}. Put the most likely-to-be-sent reply first.")
         return "\n\n".join(parts)
+
+
+def who_is_talking(me: str | None, sender: str | None) -> str:
+    """Tell the model which side of the chat the user is on.
+
+    Replies are written as ``me`` to the other person. When the last line is the
+    user's own, the next message goes to the other person, not back to them.
+    """
+    me_line = f"The user is {me}." if me else "The user's name is not known."
+    if not sender:
+        return (
+            f"{me_line} Who sent the last message is not shown. Work it out from the thread. "
+            "Never write as the other person."
+        )
+    mine = "Lines marked Me are the user's own."
+    if sender.strip().lower() in {"me", (me or "me").strip().lower()}:
+        return (
+            f"{me_line} The last message is the user's own, sent by {me or 'the user'}. {mine} "
+            "Write what the user should send next to the other person. Do not reply to themselves."
+        )
+    return f"{me_line} The last message was sent by {sender}. Reply to {sender} as {me or 'the user'}. {mine}"
 
 
 def _instructions(ctx: DraftContext) -> str:
@@ -153,7 +199,11 @@ async def draft_with_agent(
     result = await agent.run(
         ctx.render(),
         instructions=_instructions(ctx),
+        # Measured 2026-12-14: thinking was 940 of 1250 output tokens and took
+        # the call from about 3 s to about 8 s, for replies of the same quality.
+        model_settings={"thinking": False},
     )
+    record_usage(result.usage)
     return result.output
 
 

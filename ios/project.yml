@@ -1,4 +1,4 @@
-name: Cue
+name: Cadence
 
 options:
   bundleIdPrefix: com.vikashvardhan
@@ -13,11 +13,11 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "3"
+    CURRENT_PROJECT_VERSION: "5"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: "8UNGW75363"
     GENERATE_INFOPLIST_FILE: NO
-    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
     SWIFT_STRICT_CONCURRENCY: minimal
     CLANG_ENABLE_MODULES: YES
 
@@ -30,23 +30,41 @@ packages:
     from: "1.0.0"
 
 targets:
-  Cue:
+  Cadence:
     type: application
     platform: iOS
+    postBuildScripts:
+      - name: Add service key
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          # Copies the Cadence service key from this Mac's Keychain into the built
+          # Info.plist, so the key is never in the repository. Never echo it.
+          KEY="$(security find-generic-password -s cue-server-key -a cue -w 2>/dev/null || true)"
+          if [ -z "$KEY" ]; then
+            if [ "$CONFIGURATION" = "Release" ]; then
+              echo "error: Keychain item cue-server-key (account cue) not found. The app cannot sign in without it."
+              exit 1
+            fi
+            echo "warning: Keychain item cue-server-key not found. This build has no service key."
+            exit 0
+          fi
+          plutil -replace CadenceServerKey -string "$KEY" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
     sources:
       - path: Shared
       - path: Cue
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.vikashvardhan.cue
-        PRODUCT_NAME: Cue
+        PRODUCT_BUNDLE_IDENTIFIER: com.viktron.cadence
+        PRODUCT_NAME: Cadence
         INFOPLIST_FILE: Config/Cue-Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/Cue.entitlements
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
     dependencies:
-      - target: CueKeyboard
+      - target: CadenceKeyboard
         embed: true
-      - target: CueShare
+      - target: CadenceShare
         embed: true
       # On-device language models. App target only: a keyboard extension is
       # capped around 40 MB and cannot host multi-gigabyte weights.
@@ -57,16 +75,34 @@ targets:
       - package: SwiftTransformers
         product: Hub
 
-  CueKeyboard:
+  CadenceKeyboard:
     type: app-extension
     platform: iOS
+    postBuildScripts:
+      - name: Add service key
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          # Copies the Cadence service key from this Mac's Keychain into the built
+          # Info.plist, so the key is never in the repository. Never echo it.
+          KEY="$(security find-generic-password -s cue-server-key -a cue -w 2>/dev/null || true)"
+          if [ -z "$KEY" ]; then
+            if [ "$CONFIGURATION" = "Release" ]; then
+              echo "error: Keychain item cue-server-key (account cue) not found. The app cannot sign in without it."
+              exit 1
+            fi
+            echo "warning: Keychain item cue-server-key not found. This build has no service key."
+            exit 0
+          fi
+          plutil -replace CadenceServerKey -string "$KEY" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
     sources:
       - path: Shared
       - path: CueKeyboard
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.vikashvardhan.cue.keyboard
-        PRODUCT_NAME: CueKeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.viktron.cadence.keyboard
+        PRODUCT_NAME: CadenceKeyboard
         INFOPLIST_FILE: Config/Keyboard-Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/Cue.entitlements
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
@@ -75,16 +111,34 @@ targets:
       - sdk: WebKit.framework
       - sdk: Speech.framework
 
-  CueShare:
+  CadenceShare:
     type: app-extension
     platform: iOS
+    postBuildScripts:
+      - name: Add service key
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          # Copies the Cadence service key from this Mac's Keychain into the built
+          # Info.plist, so the key is never in the repository. Never echo it.
+          KEY="$(security find-generic-password -s cue-server-key -a cue -w 2>/dev/null || true)"
+          if [ -z "$KEY" ]; then
+            if [ "$CONFIGURATION" = "Release" ]; then
+              echo "error: Keychain item cue-server-key (account cue) not found. The app cannot sign in without it."
+              exit 1
+            fi
+            echo "warning: Keychain item cue-server-key not found. This build has no service key."
+            exit 0
+          fi
+          plutil -replace CadenceServerKey -string "$KEY" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
     sources:
       - path: Shared
       - path: CueShare
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.vikashvardhan.cue.share
-        PRODUCT_NAME: CueShare
+        PRODUCT_BUNDLE_IDENTIFIER: com.viktron.cadence.share
+        PRODUCT_NAME: CadenceShare
         INFOPLIST_FILE: Config/Share-Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/Cue.entitlements
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
@@ -93,10 +147,10 @@ targets:
       - sdk: Vision.framework
 
 schemes:
-  Cue:
+  Cadence:
     build:
       targets:
-        Cue: all
+        Cadence: all
     run:
       config: Debug
     test:

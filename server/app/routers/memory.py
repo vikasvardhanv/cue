@@ -37,6 +37,13 @@ async def add_fact(req: MemoryAddRequest) -> MemoryResponse:
     return MemoryResponse(facts=facts)
 
 
+@router.post("/memory/forget", response_model=MemoryResponse)
+async def forget_fact(req: MemoryAddRequest) -> MemoryResponse:
+    """Delete one saved fact, matched by its exact text."""
+    await get_memory().forget(req.user_id, req.text)
+    return MemoryResponse(facts=await get_memory().all(req.user_id))
+
+
 @router.get("/memory/candidate")
 async def is_worth_remembering(text: str = Query(min_length=1)) -> dict:
     """Debug helper: would automatic capture keep this sentence?"""

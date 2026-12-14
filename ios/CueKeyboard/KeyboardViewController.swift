@@ -28,7 +28,6 @@ final class KeyboardViewController: UIInputViewController {
     private var webView: WKWebView?
     private var dictation: DictationController?
     private var heightConstraint: NSLayoutConstraint?
-    private var isObservingCapture = false
 
     // MARK: - Lifecycle
 
@@ -67,13 +66,14 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        Self.current = self
+        model.reportFullAccess(hasFullAccess)
         model.refresh()
         model.autoShift()
-        model.reportFullAccess(hasFullAccess)
         if !hasFullAccess {
             // Without Full Access the keyboard cannot open a socket or the mic.
             // Saying so here beats a suggestion bar that spins forever.
-            model.showBanner("Turn on Full Access for Cue to read your screen.")
+            model.showBanner("Turn on Full Access for Cadence to read your screen.")
         }
     }
 
@@ -97,9 +97,6 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     deinit {
-        if isObservingCapture {
-            CueNotifications.stopObserving(CueNotifications.captureDidChange)
-        }
         // Do not leave a closure pointing at a dead controller: the next keyboard
         // instance re-registers a fresh one.
         if DictationSignal.shared.owner === self {
@@ -171,16 +168,27 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// The keyboard on screen. iOS makes a new controller for each text field
+    /// while the process lives on, so the notification handlers are registered
+    /// once for the process and always reach the newest controller.
+    private static weak var current: KeyboardViewController?
+    private static var isObserving = false
+    private static var settingsRefresh: DispatchWorkItem?
+
     private func observeCapture() {
-        guard !isObservingCapture else { return }
-        isObservingCapture = true
-        _ = CueNotifications.observe(CueNotifications.captureDidChange) { [weak self] in
-            self?.model.captureDidChange()
+        Self.current = self
+        guard !Self.isObserving else { return }
+        Self.isObserving = true
+        _ = CueNotifications.observe(CueNotifications.captureDidChange) {
+            Self.current?.model.captureDidChange()
         }
-        _ = CueNotifications.observe(CueNotifications.settingsDidChange) { [weak self] in
-            // A style or server change in the app should be visible the next time
-            // the keyboard is looked at, without a relaunch.
-            self?.model.refresh()
+        _ = CueNotifications.observe(CueNotifications.settingsDidChange) {
+            // The app saves several settings in a row and each one posts. One
+            // refresh after the last of them is enough.
+            Self.settingsRefresh?.cancel()
+            let work = DispatchWorkItem { Self.current?.model.refresh() }
+            Self.settingsRefresh = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
         }
     }
 
@@ -223,7 +231,7 @@ final class KeyboardViewController: UIInputViewController {
     private func startDictation() {
         guard let dictation else { return }
         guard hasFullAccess else {
-            model.dictationFailed("Turn on Full Access for Cue, then tap the mic again.")
+            model.dictationFailed("Turn on Full Access for Cadence, then tap the mic again.")
             return
         }
         dictation.start()
