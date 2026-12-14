@@ -165,17 +165,12 @@ struct CaptureGuideCard: View {
             ])
             Divider()
             guide("Double tap the back of your phone", [
-                "Tap Add the shortcut below, then Add Shortcut. If that fails, make one in the Shortcuts app with two actions: Take Screenshot, then Capture Screen with Cadence.",
-                "In Settings, open Accessibility, Touch, Back Tap, Double Tap, and pick Cadence Capture. iOS does not let an app set this for you.",
+                "In the Shortcuts app, make a shortcut with two actions: Take Screenshot, then Capture Screen with Cadence.",
+                "In Settings, open Accessibility, Touch, Back Tap, Double Tap, and pick that shortcut. iOS does not let an app set this for you.",
                 "Double tap the back of your phone in any chat. The screenshot is not saved to Photos.",
             ])
-            Button("Add the shortcut") { UIApplication.shared.open(Self.shortcutLink) }
-                .buttonStyle(.borderedProminent)
         }
     }
-
-    /// The signed shortcut file in the public repository, handed to the Shortcuts app.
-    private static let shortcutLink = URL(string: "shortcuts://import-shortcut?url=https://raw.githubusercontent.com/vikasvardhanv/cue/main/shortcut/cadence-capture.shortcut&name=Cadence%20Capture")!
 
     private func guide(_ title: String, _ steps: [String]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
