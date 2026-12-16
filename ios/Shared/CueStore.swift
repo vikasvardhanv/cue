@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import AVFoundation
 
 enum CueNotifications {
     /// Posted by the share extension and the app after a capture is written, so
@@ -493,4 +494,36 @@ extension ISO8601DateFormatter {
         formatter.formatOptions = [.withInternetDateTime]
         return formatter
     }()
+}
+
+// MARK: - Voice for read-aloud answers
+
+/// Picks the voice for read-aloud answers: the user's Personal Voice when iOS
+/// allows it, else the highest quality voice installed for their language.
+/// iOS ships only a basic voice; Enhanced and Premium ones are downloads.
+enum CueVoice {
+    static func best() -> AVSpeechSynthesisVoice? {
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+        if AVSpeechSynthesizer.personalVoiceAuthorizationStatus == .authorized,
+           let personal = voices.first(where: { $0.voiceTraits.contains(.isPersonalVoice) }) {
+            return personal
+        }
+        let code = AVSpeechSynthesisVoice.currentLanguageCode()
+        let downloaded = voices
+            .filter { $0.language.hasPrefix(String(code.prefix(2))) && $0.quality != .default }
+            .max { ($0.quality.rawValue, $0.language == code ? 1 : 0) < ($1.quality.rawValue, $1.language == code ? 1 : 0) }
+        return downloaded ?? AVSpeechSynthesisVoice(language: code)
+    }
+
+    /// True when the voice is a downloaded natural one or a Personal Voice.
+    static func isNatural(_ voice: AVSpeechSynthesisVoice?) -> Bool {
+        guard let voice else { return false }
+        return voice.quality != .default || voice.voiceTraits.contains(.isPersonalVoice)
+    }
+
+    static func utterance(_ text: String) -> AVSpeechUtterance {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = best()
+        return utterance
+    }
 }

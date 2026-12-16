@@ -399,6 +399,7 @@ struct ConnectCard: View {
 /// Who the user is and how Cadence writes by default.
 struct ProfileCard: View {
     @EnvironmentObject private var model: CueAppModel
+    @State private var sampleVoice = AVSpeechSynthesizer()
 
     var body: some View {
         CueCard("About you", subtitle: "Cadence writes replies as you, so it needs to know which name in a chat is yours.") {
@@ -437,9 +438,18 @@ struct ProfileCard: View {
                     // Lets Cadence use the Personal Voice made in iOS Settings, if there is one.
                     if on { AVSpeechSynthesizer.requestPersonalVoiceAuthorization { _ in } }
                 }
-            Text("Uses your Personal Voice if you made one in Settings, Accessibility. If not, the best voice on this iPhone.")
+            let voice = CueVoice.best()
+            Text(CueVoice.isNatural(voice)
+                 ? "Voice: \(voice?.name ?? "system")."
+                 : "Voice: \(voice?.name ?? "system"), the basic one, which sounds robotic. For a natural voice, open Settings, Accessibility, Spoken Content (Read & Speak on newer iOS), Voices, English, and download a Premium or Enhanced voice. Cadence then uses it. Your Personal Voice is used first if you made one.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Play a sample") {
+                sampleVoice.stopSpeaking(at: .immediate)
+                sampleVoice.speak(CueVoice.utterance("You have two meetings today. The first is at ten."))
+            }
+            .buttonStyle(.bordered)
         }
     }
 }

@@ -458,15 +458,7 @@ final class KeyboardViewModel: ObservableObject {
     /// Personal Voice when iOS allows it, else the best installed voice.
     private func speakAloud(_ text: String) {
         guard store.speakReplies else { return }
-        let voices = AVSpeechSynthesisVoice.speechVoices()
-        let language = String(AVSpeechSynthesisVoice.currentLanguageCode().prefix(2))
-        let personal = AVSpeechSynthesizer.personalVoiceAuthorizationStatus == .authorized
-            ? voices.first { $0.voiceTraits.contains(.isPersonalVoice) } : nil
-        let best = voices
-            .filter { $0.language.hasPrefix(language) && $0.quality != .default }
-            .max { $0.quality.rawValue < $1.quality.rawValue }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = personal ?? best ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        let utterance = CueVoice.utterance(text)
         // Dictation leaves the shared session set for recording and switched off,
         // which plays nothing. Playback also sounds with the silent switch on.
         do {
